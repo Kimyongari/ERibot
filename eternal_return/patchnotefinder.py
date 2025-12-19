@@ -54,7 +54,11 @@ def get_pathnote():
         cache = load_cache()
         if cache and cache.get("url") == recent_patchnote_url:
             print("📦 캐시된 패치노트 사용")
-            return cache["content"]
+            return {
+                'success' : True,
+                'data' : cache['content'],
+                'url' : recent_patchnote_url
+            }
 
         # 3️⃣ 새 패치노트 다운로드
         response = requests.get(recent_patchnote_url, headers=headers, timeout=10)
