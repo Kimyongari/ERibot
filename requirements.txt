@@ -1,0 +1,6 @@
+discord.py
+python-dotenv
+langchain-openai
+langchain-core
+requests
+beautifulsoup4
