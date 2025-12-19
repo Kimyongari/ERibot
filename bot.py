@@ -90,13 +90,17 @@ async def patchnote_finder(ctx, *, query,): # (*, query)를 써야 띄어쓰기 
             ]
     
 
-        # 4. AI에게 질문하고 응답 받기 (비동기 호출)
-        response = await llm.ainvoke(messages)
-        response = response.content
-        response + f'\n패치노트 바로가기 : {url}'
-        for i in range(0,1900, len(response)):
+                # 4. AI에게 질문하고 응답 받기 (비동기 호출)
+        ai_response_msg = await llm.ainvoke(messages)
+        final_text = ai_response_msg.content
+
+                # 5. URL 추가 (수정됨)
+        if url:
+            final_text += f'\n\n🔗 패치노트 바로가기 : {url}'   
+
+        for i in range(0, len(final_text),1900):
             # 5. 결과 전송
-            await ctx.send(response[i:min(i+1900, len(response))])
+            await ctx.send(final_text[i:min(i+1900, len(final_text))])
 
     except Exception as e:
         await ctx.send(f"❌ 오류가 발생했습니다: {e}")
