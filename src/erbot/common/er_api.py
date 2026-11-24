@@ -30,6 +30,10 @@ class ErApiNotFound(ErApiError):
     pass
 
 
+class ErApiRateLimited(ErApiError):
+    """429(다시 시도 뒤에도) 또는 403. 수집기는 이걸 받으면 그날 수집을 멈춥니다."""
+
+
 class ErApiClient:
     def __init__(
         self,
@@ -64,6 +68,8 @@ class ErApiClient:
             if response.status_code >= 500 and attempt < self._max_retries:
                 await asyncio.sleep(2**attempt)
                 continue
+            if response.status_code in (403, 429):
+                raise ErApiRateLimited(f"HTTP {response.status_code}")
             if response.status_code != 200:
                 raise ErApiError(f"HTTP {response.status_code}")
             body = response.json()
@@ -73,7 +79,7 @@ class ErApiClient:
             if code != 200:
                 raise ErApiError(f"API code {code}: {body.get('message', '')}")
             return body
-        raise ErApiError("요청 한도 초과로 다시 시도했지만 실패했습니다")
+        raise ErApiRateLimited("요청 한도 초과로 다시 시도했지만 실패했습니다")
 
     # --- 게임 데이터 -----------------------------------------------------
     async def data_hash(self) -> dict[str, int]:
@@ -107,6 +113,11 @@ class ErApiClient:
     async def user_stats(self, user_id: str, season_id: int, matching_mode: int = RANKED) -> list[dict]:
         path = f"/v2/user/stats/uid/{quote(user_id, safe='')}/{season_id}/{matching_mode}"
         return (await self.get(path)).get("userStats") or []
+
+    async def top_rankers(self, season_id: int, server_code: int | None = None) -> list[dict[str, Any]]:
+        """시즌 상위 랭커(닉네임, 순위, mmr). 메타 수집의 출발점으로만 씁니다."""
+        path = f"/v1/rank/top/{season_id}/{SQUAD}" + (f"/{server_code}" if server_code else "")
+        return (await self.get(path)).get("topRanks") or []
 
     # --- 경기 ------------------------------------------------------------
     async def game(self, game_id: int) -> list[dict[str, Any]]:

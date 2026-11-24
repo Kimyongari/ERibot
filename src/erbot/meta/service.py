@@ -1,0 +1,22 @@
+"""수집 한 번 = 경기 모으기 -> 요약표 갱신 -> 오래된 경기 정리. 봇의 주기 작업과 CLI가 함께 씁니다."""
+
+import asyncio
+import logging
+
+from erbot.common.db import Database
+from erbot.common.er_api import ErApiClient
+from erbot.meta.collector import CollectReport, MetaCollector
+from erbot.meta.rollup import prune_old_games, refresh_summaries
+
+log = logging.getLogger(__name__)
+
+
+async def collect_once(api: ErApiClient, db: Database, *, max_games: int, daily_games: int,
+                       keep_patches: int) -> CollectReport:
+    report = await MetaCollector(api, db, daily_games=daily_games).run(max_games)
+    if report.games:
+        # 요약 계산은 SQL 몇 개지만 수십 초 걸릴 수 있어 이벤트 루프를 막지 않게 스레드에서
+        await asyncio.to_thread(refresh_summaries, db, sorted(report.patches))
+        await asyncio.to_thread(prune_old_games, db, keep_patches)
+    log.info(report.summary())
+    return report

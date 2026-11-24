@@ -6,6 +6,8 @@
   erbot history 미르카               변경 이력 바로 보기 (LLM 없음)
   erbot graph                        지식그래프·임베딩 다시 만들기 (PostgreSQL+AGE+pgvector)
   erbot eval [--answers]             GraphRAG 평가 (검색 방식 비교, 답변 비교)
+  erbot collect [--games N]          메타 통계용 랭크 경기 수집 (하루 한도 안에서)
+  erbot meta-status                  메타 수집 현황
   erbot stats                        저장 현황
   erbot bot                          디스코드 봇 실행
 """
@@ -55,6 +57,33 @@ async def _eval(args: argparse.Namespace) -> None:
     await run_evaluation(answers=args.answers, out=args.out)
 
 
+async def _collect(args: argparse.Namespace) -> None:
+    from erbot.meta.service import collect_once
+
+    async with open_app(with_agent=False) as app:
+        if app.api is None:
+            raise SystemExit("ER_API_KEY가 필요합니다.")
+        s = app.settings
+        report = await collect_once(app.api, app.conn, max_games=args.games, daily_games=s.meta_daily_games,
+                                    keep_patches=s.meta_keep_patches)
+        print(report.summary())
+
+
+async def _meta_status(_: argparse.Namespace) -> None:
+    async with open_app(with_agent=False) as app:
+        db = app.conn
+        games = db.execute("SELECT patch, count(*) FROM mt_game GROUP BY patch ORDER BY patch").fetchall()
+        print("경기 단위 기록:", ", ".join(f"{r[0]} {r[1]:,}경기" for r in games) or "없음")
+        size = db.execute("SELECT pg_size_pretty(sum(pg_total_relation_size(c.oid))) FROM pg_class c"
+                          " JOIN pg_namespace n ON n.oid = c.relnamespace"
+                          " WHERE n.nspname = current_schema() AND c.relname LIKE 'mt\\_%' AND c.relkind = 'r'"
+                          ).fetchone()[0]
+        print("메타 테이블 용량:", size)
+        for r in db.execute("SELECT started_at, finished_at, games, calls, rate_limits, status, message"
+                            " FROM mt_collect_log ORDER BY id DESC LIMIT 8").fetchall():
+            print(f"- {r[0]:%m-%d %H:%M} {r[5]} 경기 {r[2]} 호출 {r[3]} 한도대기 {r[4]} {r[6]}")
+
+
 async def _stats(_: argparse.Namespace) -> None:
     async with open_app(with_agent=False) as app:
         for key, value in PatchNoteRepository(app.conn).counts().items():
@@ -97,6 +126,12 @@ def main() -> None:
     p.add_argument("--answers", action="store_true", help="LLM 답변까지 비교(토큰 비용 발생)")
     p.add_argument("--out", default="docs/EVAL_RESULTS.md", help="결과를 쓸 파일")
     p.set_defaults(func=_eval)
+
+    p = sub.add_parser("collect", help="메타 통계용 랭크 경기 수집(하루 한도 안에서)")
+    p.add_argument("--games", type=int, default=3000, help="이번에 모을 최대 경기 수")
+    p.set_defaults(func=_collect)
+    sub.add_parser("meta-status", help="메타 수집 현황(경기 수, 용량, 최근 실행·API 한도 대기)").set_defaults(
+        func=_meta_status)
 
     sub.add_parser("stats", help="저장 현황 (DB 연결 확인용으로도 씁니다)").set_defaults(func=_stats)
     sub.add_parser("bot", help="디스코드 봇 실행").set_defaults(func=_bot)
