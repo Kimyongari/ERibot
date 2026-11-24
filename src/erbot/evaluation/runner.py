@@ -193,7 +193,7 @@ async def eval_answers(conn: sqlite3.Connection, golden: dict) -> tuple[Table, T
     results: dict[tuple[str, str], AnswerResult] = {}
     async with open_app() as app:
         agents = {name: Agent(app.agent.llm, app.agent.model, app.agent.hub, app.agent.latest_patch,
-                              allowed_tools=tools) for name, tools in configs.items()}
+                              allowed_tools=tools, effort=app.agent.effort) for name, tools in configs.items()}
         sem = asyncio.Semaphore(4)
         jobs = [(g, item, c) for g in ("temporal", "multihop", "semantic") for item in golden[g] for c in configs]
 
@@ -252,7 +252,8 @@ async def run_evaluation(*, answers: bool = False, out: str = "docs/EVAL_RESULTS
         "# GraphRAG 평가 결과", "",
         f"- 실행: {time.strftime('%Y-%m-%d %H:%M')} · 정답 세트: `eval/golden.json` "
         f"(시점 {len(golden['temporal'])}, 파급 {len(golden['multihop'])}, 의미 {len(golden['semantic'])}문항)",
-        f"- 답변 모델: {settings.openrouter_model} · 임베딩: {settings.embedding_model}",
+        f"- 답변 모델: {settings.claude_model}(Claude API, effort {settings.claude_effort})"
+        f" · 임베딩: {settings.embedding_model}(OpenRouter)",
         "- 다시 돌리기: `uv run erbot eval` (검색만), `uv run erbot eval --answers` (LLM 답변까지)", "",
         *[s.markdown() + "\n" for s in sections],
         "## 문항별", "", *[d.markdown() + "\n" for d in details],

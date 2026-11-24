@@ -5,9 +5,8 @@ import logging
 
 from openai import AsyncOpenAI, OpenAI
 
-from erbot.agent.llm import OPENROUTER_BASE_URL
-
 log = logging.getLogger(__name__)
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"   # 임베딩만 OpenRouter (Claude API에는 임베딩이 없음)
 BATCH = 64
 
 

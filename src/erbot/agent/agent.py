@@ -1,24 +1,28 @@
-"""도구 호출 루프.
+"""도구 호출 루프 (Claude Messages API).
 
-질문 -> LLM이 도구 선택 -> MCP 서버 실행 -> 결과를 다시 LLM에 -> ... -> 최종 답변.
+질문 -> Claude가 도구 선택(tool_use) -> MCP 서버 실행 -> tool_result로 돌려줌 -> ... -> 최종 답변.
+Claude Haiku 5.5는 기본으로 생각(thinking)을 하므로, 도구를 부르는 동안에는 응답 블록(thinking 포함)을
+손대지 않고 그대로 대화에 다시 넣습니다. 도구 정의와 시스템 프롬프트는 캐시해서 같은 내용을 반복해 내지 않습니다.
 """
 
-import json
+import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from openai import AsyncOpenAI
+from anthropic import AsyncAnthropic
 
 from erbot.agent.mcp_hub import McpHub
 from erbot.agent.prompts import build_system_prompt
 
 log = logging.getLogger(__name__)
 MAX_TOOL_RESULT_CHARS = 12_000
-MAX_OUTPUT_TOKENS = 4_000   # 패치 요약처럼 대상이 많은 답도 끊기지 않게
+MAX_OUTPUT_TOKENS = 8_000   # 생각(thinking)도 이 안에서 쓰므로 넉넉히. 답 길이는 프롬프트로 정합니다
 TRUNCATED_NOTE = "\n\n(답이 길어서 여기까지만 보여드렸어요. 범위를 좁혀 다시 물어봐 주세요.)"
+REFUSAL_TEXT = "이 질문에는 답하기 어려워요. 이터널 리턴 패치노트나 전적에 대해 물어봐 주세요."
 FOOTER_MARK = "📌"
 PATCH_TOOL_PREFIXES = ("patchnotes__", "graph__")
+TOOL_ERROR_PREFIX = "[도구 오류]"
 
 
 def ensure_version_footer(text: str, tools_used: list[str], latest: str | None) -> str:
@@ -32,88 +36,88 @@ def ensure_version_footer(text: str, tools_used: list[str], latest: str | None) 
 class AgentAnswer:
     text: str
     tools_used: list[str] = field(default_factory=list)
-    prompt_tokens: int = 0
+    prompt_tokens: int = 0          # 캐시에서 읽은 입력 포함
     completion_tokens: int = 0
+    cached_tokens: int = 0
 
 
 class Agent:
-    def __init__(self, llm: AsyncOpenAI, model: str, hub: McpHub,
+    def __init__(self, llm: AsyncAnthropic, model: str, hub: McpHub,
                  latest_patch: Callable[[], str | None], max_steps: int = 6,
-                 allowed_tools: set[str] | None = None) -> None:
-        self.allowed_tools = allowed_tools   # None이면 전부. 평가에서 '그래프 없는 봇'을 흉내 낼 때 씁니다
+                 allowed_tools: set[str] | None = None, effort: str = "medium") -> None:
         self.llm = llm
         self.model = model
         self.hub = hub
         self.latest_patch = latest_patch
         self.max_steps = max_steps
+        self.allowed_tools = allowed_tools   # None이면 전부. 평가에서 '그래프 없는 봇'을 흉내 낼 때 씁니다
+        self.effort = effort
+
+    def _tools(self) -> list[dict]:
+        return [t for t in self.hub.anthropic_tools()
+                if self.allowed_tools is None or t["name"] in self.allowed_tools]
+
+    async def _create(self, system: list[dict], messages: list[dict], tools: list[dict], **extra):
+        return await self.llm.messages.create(
+            model=self.model, max_tokens=MAX_OUTPUT_TOKENS, system=system, messages=messages, tools=tools,
+            output_config={"effort": self.effort}, **extra)
 
     async def answer(self, question: str, history: list[dict] | None = None) -> AgentAnswer:
-        messages: list[dict] = [{"role": "system", "content": build_system_prompt(self.latest_patch())}]
-        messages += history or []
-        messages.append({"role": "user", "content": question})
+        latest = self.latest_patch()
+        # 도구 -> 시스템 순으로 캐시됩니다. 시스템 프롬프트는 날짜·최신 패치만 바뀌어 하루 안에서는 같습니다
+        system = [{"type": "text", "text": build_system_prompt(latest), "cache_control": {"type": "ephemeral"}}]
+        messages: list[dict] = [*(history or []), {"role": "user", "content": question}]
+        tools = self._tools()
         result = AgentAnswer(text="")
-        tools = [t for t in self.hub.openai_tools()
-                 if self.allowed_tools is None or t["function"]["name"] in self.allowed_tools]
 
         for _ in range(self.max_steps):
-            response = await self.llm.chat.completions.create(
-                model=self.model, messages=messages, tools=tools, tool_choice="auto",
-                temperature=0.2, max_tokens=MAX_OUTPUT_TOKENS,
-            )
+            response = await self._create(system, messages, tools)
             self._count(result, response)
-            message = response.choices[0].message
-            if not message.tool_calls:
-                result.text = ensure_version_footer(self._final_text(response), result.tools_used,
-                                                    self.latest_patch())
+            if response.stop_reason != "tool_use":
+                result.text = ensure_version_footer(self._final_text(response), result.tools_used, latest)
                 return result
-            messages.append({
-                "role": "assistant",
-                "content": message.content or "",
-                "tool_calls": [
-                    {"id": c.id, "type": "function",
-                     "function": {"name": c.function.name, "arguments": c.function.arguments or "{}"}}
-                    for c in message.tool_calls
-                ],
-            })
-            for call in message.tool_calls:
-                output = await self._run_tool(call.function.name, call.function.arguments)
-                result.tools_used.append(call.function.name)
-                messages.append({"role": "tool", "tool_call_id": call.id, "content": output})
+            # thinking 블록까지 응답 그대로 돌려줘야 다음 요청에서 생각이 이어집니다
+            messages.append({"role": "assistant", "content": response.content})
+            calls = [b for b in response.content if b.type == "tool_use"]
+            outputs = await asyncio.gather(*(self._run_tool(c.name, c.input) for c in calls))
+            result.tools_used += [c.name for c in calls]
+            messages.append({"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": c.id, "content": out,
+                 **({"is_error": True} if out.startswith(TOOL_ERROR_PREFIX) else {})}
+                for c, out in zip(calls, outputs, strict=True)
+            ]})
 
         # 도구 호출 한도에 닿으면 지금까지 결과로 마무리
-        messages.append({"role": "user", "content": "도구는 더 쓰지 말고 지금까지 결과로 답해 주세요."})
-        response = await self.llm.chat.completions.create(
-            model=self.model, messages=messages, temperature=0.2, max_tokens=MAX_OUTPUT_TOKENS)
+        messages[-1]["content"].append({"type": "text", "text": "도구는 더 쓰지 말고 지금까지 결과로 답해 주세요."})
+        response = await self._create(system, messages, tools, tool_choice={"type": "none"})
         self._count(result, response)
-        result.text = ensure_version_footer(self._final_text(response), result.tools_used, self.latest_patch())
+        result.text = ensure_version_footer(self._final_text(response), result.tools_used, latest)
         return result
 
     @staticmethod
     def _final_text(response) -> str:
-        choice = response.choices[0]
-        text = (choice.message.content or "").strip()
-        if choice.finish_reason == "length":
+        if response.stop_reason == "refusal":
+            return REFUSAL_TEXT
+        text = "\n".join(b.text for b in response.content if b.type == "text").strip()
+        if response.stop_reason == "max_tokens":
             text += TRUNCATED_NOTE
-        return text
+        return text or "(답을 만들지 못했어요. 다시 물어봐 주세요.)"
 
-    async def _run_tool(self, name: str, raw_args: str | None) -> str:
-        try:
-            args = json.loads(raw_args or "{}")
-        except json.JSONDecodeError:
-            return "[도구 오류] 인자가 JSON 형식이 아닙니다."
+    async def _run_tool(self, name: str, args: dict) -> str:
         log.info("도구 호출 %s %s", name, args)
         try:
-            output = await self.hub.call(name, args)
+            output = await self.hub.call(name, args or {})
         except Exception as exc:  # 도구 하나가 실패해도 답변은 이어 감
             log.exception("도구 실패: %s", name)
-            output = f"[도구 오류] {exc}"
+            output = f"{TOOL_ERROR_PREFIX} {exc}"
         if len(output) > MAX_TOOL_RESULT_CHARS:
             output = output[:MAX_TOOL_RESULT_CHARS] + "\n...(길어서 잘림. 조건을 좁혀 다시 조회하세요)"
         return output
 
     @staticmethod
     def _count(result: AgentAnswer, response) -> None:
-        usage = getattr(response, "usage", None)
-        if usage:
-            result.prompt_tokens += usage.prompt_tokens or 0
-            result.completion_tokens += usage.completion_tokens or 0
+        usage = response.usage
+        cached = (usage.cache_read_input_tokens or 0)
+        result.prompt_tokens += usage.input_tokens + cached + (usage.cache_creation_input_tokens or 0)
+        result.cached_tokens += cached
+        result.completion_tokens += usage.output_tokens

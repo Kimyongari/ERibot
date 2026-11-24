@@ -98,9 +98,10 @@ async def open_app(*, with_agent: bool = True) -> AsyncIterator[App]:
         records = RecordsService(api, conn) if api else None
         agent = None
         if with_agent:
-            llm = make_client(require(settings.openrouter_key, "OPENROUTER_KEY"))
+            llm = make_client(require(settings.claude_api_key, "CLAUDE_API_KEY"))
             hub = await stack.enter_async_context(McpHub())
-            agent = Agent(llm, settings.openrouter_model, hub, latest_patch=lambda: latest_patch_label(conn))
+            agent = Agent(llm, settings.claude_model, hub, latest_patch=lambda: latest_patch_label(conn),
+                          effort=settings.claude_effort)
         try:
             yield App(settings, conn, api, records, agent)
         finally:

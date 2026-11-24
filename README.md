@@ -27,13 +27,9 @@
 ## 사용법 (디스코드)
 
 - 봇을 멘션하거나 DM으로 물어보면 됩니다.
-- 바로가기 명령
-  - `/질문 내용` 무엇이든 물어보기
-  - `/전적 닉네임` 이번 시즌 요약과 최근 20게임 카드 (기본은 나만 보기, `공개` 옵션으로 채널 공개)
-  - `/브리핑 닉네임` 내 최근 20게임 기준, 이번 패치에서 나와 관련된 변경만 (기본은 나만 보기)
-  - `/변경이력 대상` 실험체·아이템·특성의 패치별 변경. 자동완성 지원. LLM을 거치지 않아 빠르고 무료
-  - `/패치노트 버전` 버전 핵심 요약 (비우면 최신)
-  - `/도움말`, `/대화초기화`
+- 명령은 두 개뿐입니다. 기능은 모두 MCP 도구로 나뉘어 있고, 에이전트가 질문을 읽고 알맞은 도구를 고릅니다.
+  - `/질문 내용` 패치 요약, 변경 이력, 시점 수치, 맞춤 브리핑("닉네임 OOO 기준 브리핑"), 파급 효과, 의미 검색 등 무엇이든
+  - `/전적 닉네임` 이번 시즌 요약과 최근 20게임 카드. LLM 없이 바로 (기본은 나만 보기, `공개` 옵션으로 채널 공개)
 
 ## 구조
 
@@ -68,14 +64,14 @@ src/erbot/
 ├── agent/                 에이전트
 │   ├── mcp_hub.py           MCP 서버들을 stdio로 띄우고 도구를 '서버__도구'로 모음
 │   ├── agent.py             LLM 도구 호출 루프
-│   ├── llm.py, prompts.py   OpenRouter 클라이언트, 시스템 프롬프트
+│   ├── llm.py, prompts.py   Claude API 클라이언트, 시스템 프롬프트
 └── discord_bot/           디스코드: 멘션 대화, 슬래시 명령, 대화 기억, 메시지 모양
 ```
 
 질문 하나의 흐름:
 
 ```
-디스코드 메시지 → Agent → LLM(OpenRouter)이 도구 선택
+디스코드 메시지 → Agent → Claude(Claude API)가 도구 선택
                        → McpHub → patchnotes / records / graph MCP 서버 (stdio 하위 프로세스)
                        → 결과를 LLM에 돌려줌 → ... → 최종 답변 (+ 📌 기준 버전)
 ```
@@ -129,7 +125,7 @@ RETURN DISTINCT i.name, x.name, c.doc, c.buff, c.nerf, c.mode
 준비물: Python 3.12+, [uv](https://docs.astral.sh/uv/), Docker, 키 3개
 
 ```bash
-cp .env.example .env   # DISCORD_TOKEN, OPENROUTER_KEY, ER_API_KEY, GRAPH_DB_PASSWORD 입력
+cp .env.example .env   # DISCORD_TOKEN, CLAUDE_API_KEY, OPENROUTER_KEY(임베딩), ER_API_KEY, GRAPH_DB_PASSWORD
 uv sync
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d graphdb   # 그래프 DB (127.0.0.1:5433)
 uv run erbot sync      # 게임 데이터 + 패치노트 수집 + 시점 사실 + 그래프·임베딩 (처음 한 번 약 15분)
@@ -145,11 +141,12 @@ uv run erbot bot       # 봇 실행 (6시간마다 새 패치노트 수집, 바�
 
 ## 모델과 비용
 
-- 기본 모델: `anthropic/claude-haiku-5.5` (OpenRouter, 입력 $0.10 / 출력 $0.50, 100만 토큰당). 도구 호출이 안정적이고 한국어가 자연스럽습니다.
-- 실측: 질문 1개에 입력 약 1만 3천, 출력 약 300토큰으로 약 2~3원 수준 (도구 설명이 늘어 입력이 커짐)
-- 임베딩: `baai/bge-m3` (다국어, 1024차원). 전체 1만 3천 문서를 한 번 만드는 데 약 6분, 수십 원. 내용 해시로 캐시해 새 패치 문서만 추가로 만듭니다.
-- `OPENROUTER_MODEL`, `EMBEDDING_MODEL`로 바꿀 수 있습니다.
-- `/변경이력`, `/전적`은 LLM을 쓰지 않습니다.
+- 답변 모델: **Claude API**의 `claude-haiku-5-5` (입력 $0.10 / 출력 $0.50, 100만 토큰당), 키는 `CLAUDE_API_KEY`. 도구 정의와 시스템 프롬프트는 프롬프트 캐시로 재사용합니다(캐시 읽기는 입력 가격의 0.1배).
+- 실측: 질문 1개에 입력 약 1만 3천(그중 약 6천 캐시), 출력 약 300토큰으로 약 2원 수준
+- `CLAUDE_EFFORT`(기본 medium)로 생각의 깊이를 조절합니다.
+- 임베딩: OpenRouter의 `baai/bge-m3` (다국어, 1024차원). Claude API에는 임베딩이 없어 이것만 OpenRouter를 씁니다. 전체 1만 3천 문서를 한 번 만드는 데 약 6분, 수십 원. 내용 해시로 캐시해 새 패치 문서만 추가로 만듭니다.
+- `CLAUDE_MODEL`, `EMBEDDING_MODEL`로 바꿀 수 있습니다.
+- `/전적`은 LLM을 쓰지 않습니다.
 
 ## 데이터와 약관
 
@@ -172,14 +169,14 @@ graphdb 이미지는 `apache/age:release_PG16_1.6.0`(amd64·arm64)에 pgvector�
 
 정답 세트 `eval/golden.json` (시점 10, 파급 6, 의미 14문항)로 검색 방식과 답변을 비교합니다. 결과 전체: [docs/EVAL_RESULTS.md](docs/EVAL_RESULTS.md)
 
-답변 정확도 (같은 모델 `claude-haiku-5.5`, 도구만 다름)
+답변 정확도 (같은 모델 Claude Haiku 5.5, Claude API, 도구만 다름)
 
 | 유형 | 그래프·시점 도구 없는 봇 | 전체 봇 (GraphRAG) |
 |---|---|---|
-| 시점 수치 | 8/10 | **10/10** |
+| 시점 수치 | 10/10 | **10/10** |
 | 파급 효과 (정답 실험체 80% 이상) | 1/6 (평균 재현율 19%) | **6/6 (100%)** |
-| 의미 검색 | 9/14 | **12/14** |
-| 평균 도구 호출 / 토큰 / 응답 시간 | 4.1회 / 23,632 / 9.3초 | **2.1회 / 18,856 / 7.5초** |
+| 의미 검색 | 9/14 | **14/14** |
+| 평균 도구 호출 / 토큰 / 응답 시간 | 5.4회 / 39,608 / 12.9초 | **2.5회 / 22,706 / 7.6초** |
 
 검색 단계 (LLM 없이)
 

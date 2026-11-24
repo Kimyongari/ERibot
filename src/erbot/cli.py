@@ -36,7 +36,7 @@ async def _ask(args: argparse.Namespace) -> None:
         answer = await app.agent.answer(args.question)
         print(answer.text)
         print(f"\n[도구] {', '.join(answer.tools_used) or '없음'} "
-              f"[토큰] 입력 {answer.prompt_tokens} / 출력 {answer.completion_tokens}")
+              f"[토큰] 입력 {answer.prompt_tokens}(캐시 {answer.cached_tokens}) / 출력 {answer.completion_tokens}")
 
 
 async def _history(args: argparse.Namespace) -> None:
