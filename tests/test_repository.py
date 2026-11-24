@@ -60,3 +60,35 @@ def test_latest_version_and_search(repo, conn):
     assert [a["version"] for a in repo.articles_for("latest")] == ["9.9"]
     text = queries.search_changes(conn, "쿨다운")
     assert "테스트맨" in text and "8초 → 7초" in text
+
+
+class FakeCrawler:
+    """목록 1쪽짜리 가짜 사이트. updated_at은 실제 사이트처럼 매번 바뀝니다."""
+
+    def __init__(self, pages: dict[int, str]) -> None:
+        self.pages = pages
+        self.fetched: list[int] = []
+        self.calls = 0
+
+    async def list_page(self, page: int):
+        self.calls += 1
+        refs = [ArticleRef(aid, f"글 {aid}", "2026-01-01T00:00:00Z", f"u{self.calls}") for aid in self.pages]
+        return refs, 1
+
+    async def article_html(self, article_id: int) -> str:
+        self.fetched.append(article_id)
+        return self.pages[article_id]
+
+
+def test_sync_ignores_changing_updated_at_and_remembers_bodyless(conn, sample_html):
+    import asyncio
+
+    from erbot.patchnotes.service import sync_patchnotes
+
+    crawler = FakeCrawler({1: sample_html, 2: "<html><body>점검 안내</body></html>"})
+    first = asyncio.run(sync_patchnotes(conn, crawler))
+    assert (first.saved, len(first.failed)) == (1, 1)
+    crawler.fetched.clear()
+    second = asyncio.run(sync_patchnotes(conn, crawler))
+    # 1번은 오래된 글(2026-01-01 게시로 저장)이라 본문을 다시 받지 않고, 2번은 본문 없는 글로 기억해 건너뜀
+    assert crawler.fetched == [] and second.saved == 0 and second.skipped == 2

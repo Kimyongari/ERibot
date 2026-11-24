@@ -58,7 +58,9 @@ def direction_of(attribute: str, before: str, after: str) -> str:
         return "change"
     if "조건" in attribute:   # '발동 조건 체력 60% 이상 → 70% 이상'처럼 숫자 방향만으로는 판단할 수 없음
         return "change"
-    lower_better = any(k in attribute for k in _LOWER_BETTER) and "감소" not in attribute
+    # '쿨다운 감소', '쿨다운 회복 속도 증가', '받는 피해 감소'처럼 효과 이름이면 클수록 좋음
+    lower_better = any(k in attribute for k in _LOWER_BETTER) and not any(
+        w in attribute for w in ("감소", "증가", "회복"))
     return "buff" if up != lower_better else "nerf"
 
 

@@ -80,9 +80,9 @@ class ErBot(commands.Bot):
         async with message.channel.typing():
             text = await self.ask((message.channel.id, message.author.id), message.author.id, question)
         chunks = split_message(text)
-        await message.reply(chunks[0], mention_author=False)
+        await message.reply(chunks[0], mention_author=False, suppress_embeds=True)
         for chunk in chunks[1:]:
-            await message.channel.send(chunk)
+            await message.channel.send(chunk, suppress_embeds=True)
 
 
 async def start_bot(app: App, token: str) -> None:

@@ -26,7 +26,8 @@ log = logging.getLogger(__name__)
 
 async def _send_chunks(interaction: discord.Interaction, text: str, *, ephemeral: bool = False) -> None:
     for chunk in split_message(text):
-        await interaction.followup.send(chunk, ephemeral=ephemeral)
+        # 패치노트 링크마다 미리보기 카드가 붙으면 화면이 길어져서 끕니다
+        await interaction.followup.send(chunk, ephemeral=ephemeral, suppress_embeds=True)
 
 
 def register_commands(bot: "ErBot") -> None:

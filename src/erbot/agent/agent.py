@@ -15,7 +15,7 @@ from erbot.agent.prompts import build_system_prompt
 
 log = logging.getLogger(__name__)
 MAX_TOOL_RESULT_CHARS = 12_000
-MAX_OUTPUT_TOKENS = 2_500
+MAX_OUTPUT_TOKENS = 4_000   # 패치 요약처럼 대상이 많은 답도 끊기지 않게
 TRUNCATED_NOTE = "\n\n(답이 길어서 여기까지만 보여드렸어요. 범위를 좁혀 다시 물어봐 주세요.)"
 FOOTER_MARK = "📌"
 PATCH_TOOL_PREFIXES = ("patchnotes__", "graph__")
