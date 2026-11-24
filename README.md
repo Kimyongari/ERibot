@@ -127,7 +127,7 @@ RETURN DISTINCT i.name, x.name, c.doc, c.buff, c.nerf, c.mode
 ```bash
 cp .env.example .env   # DISCORD_TOKEN, CLAUDE_API_KEY, OPENROUTER_KEY(임베딩), ER_API_KEY, GRAPH_DB_PASSWORD
 uv sync
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d graphdb   # 그래프 DB (127.0.0.1:5433)
+docker compose -f docker-compose.dev.yml up -d   # 로컬 그래프 DB (127.0.0.1:5433)
 uv run erbot sync      # 게임 데이터 + 패치노트 수집 + 시점 사실 + 그래프·임베딩 (처음 한 번 약 15분)
 uv run erbot ask "이번 패치 요약해 줘"   # 디스코드 없이 시험
 uv run erbot bot       # 봇 실행 (6시간마다 새 패치노트 수집, 바뀌면 그래프도 다시 만듦)
@@ -157,13 +157,17 @@ uv run erbot bot       # 봇 실행 (6시간마다 새 패치노트 수집, 바�
 
 ## 배포 (Docker)
 
+서버에서는 봇만 띄우고, DB는 서버의 **공용 PostgreSQL**(`~/common`, app-in-toss 저장소의 `common/`)을 씁니다.
+공용 DB를 먼저 띄운 뒤(`common/deploy.sh`) 봇을 올립니다.
+
 ```bash
-docker compose up -d --build    # bot(1GB) + graphdb(768MB), 바깥 포트 없음
+docker compose up -d --build    # bot(1GB), 바깥 포트 없음. common 네트워크의 postgres:5432에 접속
 docker compose exec bot erbot sync
 docker compose exec bot erbot stats
 ```
 
-graphdb 이미지는 `apache/age:release_PG16_1.6.0`(amd64·arm64)에 pgvector를 더한 것입니다(`docker/graphdb/`). OCI 서버(ARM)에서도 그대로 빌드됩니다.
+- `CLAUDE_API_KEY`는 `~/common/env/llm.env`, DB 주소(`GRAPH_DB_URL`)는 `~/common/env/db-erbot.env`에서 읽습니다. 이 저장소의 `.env`에는 봇만 쓰는 값(`DISCORD_TOKEN`, `ER_API_KEY`, `OPENROUTER_KEY`)만 둡니다.
+- 공용 DB 이미지는 `apache/age:release_PG16_1.6.0`(amd64·arm64)에 pgvector를 더한 것입니다. 로컬 개발용 DB는 같은 이미지를 `docker/graphdb/`에서 빌드합니다(`docker-compose.dev.yml`).
 
 ## 평가
 

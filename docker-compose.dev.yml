@@ -1,6 +1,23 @@
-# 로컬 개발용: 그래프 DB만 띄우고 내 컴퓨터(127.0.0.1:5433)에서 접속합니다.
-#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d graphdb
+# 로컬 개발용: 그래프 DB(PostgreSQL + AGE + pgvector)만 띄우고 내 컴퓨터(127.0.0.1:5433)에서 접속합니다.
+#   docker compose -f docker-compose.dev.yml up -d
+# 서버에서는 이 파일을 쓰지 않습니다. 서버의 DB는 공용 PostgreSQL(~/common)입니다.
+name: erbot-dev
+
 services:
   graphdb:
+    build: docker/graphdb
+    environment:
+      POSTGRES_USER: erbot
+      POSTGRES_DB: erbot
+      POSTGRES_PASSWORD: ${GRAPH_DB_PASSWORD:?GRAPH_DB_PASSWORD를 .env에 넣어 주세요}
     ports:
       - "127.0.0.1:5433:5432"
+    volumes:
+      - erbot_graph:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erbot -d erbot"]
+      interval: 5s
+      retries: 20
+
+volumes:
+  erbot_graph:

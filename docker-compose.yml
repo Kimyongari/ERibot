@@ -1,45 +1,33 @@
-# OCI 서버용. app-in-toss와 분리된 별도 프로젝트로 띄웁니다(docs/ANALYSIS.md 5절).
-# 바깥으로 포트를 열지 않습니다. 봇은 디스코드·API로 나가는 연결만, 그래프 DB는 내부 네트워크에서만 씁니다.
+# OCI 서버용. 봇만 띄웁니다. DB는 서버의 공용 PostgreSQL(~/common, app-in-toss 저장소의 common/)을 씁니다.
+# 바깥으로 포트를 열지 않습니다. 봇은 디스코드·API로 나가는 연결과, common 네트워크의 `postgres:5432`만 씁니다.
+#
+# 값은 세 곳에서 읽습니다. 뒤에 있는 파일이 앞의 값을 덮어씁니다.
+# - ~/common/env/llm.env      : CLAUDE_API_KEY, CLAUDE_MODEL (서버의 모든 프로젝트가 함께 쓰는 키)
+# - ~/common/env/db-erbot.env : GRAPH_DB_URL (공용 DB의 erbot 데이터베이스)
+# - .env                      : 이 봇만 쓰는 값 (DISCORD_TOKEN, ER_API_KEY, OPENROUTER_KEY)
 name: erbot
 
 services:
   bot:
     build: .
     restart: unless-stopped
-    env_file: .env
-    environment:
-      GRAPH_DB_HOST: graphdb
-      GRAPH_DB_PORT: "5432"
+    env_file:
+      - ../common/env/llm.env
+      - ../common/env/db-erbot.env
+      - .env
     volumes:
       - erbot_data:/data
-    depends_on:
-      graphdb:
-        condition: service_healthy
+    networks: [default, common]
     mem_limit: 1g        # 봇 + MCP 서버 3개(하위 프로세스) + 그래프 재구성
     cpus: 0.5
-    logging: &logging
+    logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  # PostgreSQL 16 + Apache AGE(그래프) + pgvector(벡터). 패치노트 지식그래프와 임베딩 저장
-  graphdb:
-    build: docker/graphdb
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: erbot
-      POSTGRES_DB: erbot
-      POSTGRES_PASSWORD: ${GRAPH_DB_PASSWORD:?GRAPH_DB_PASSWORD를 .env에 넣어 주세요}
-    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=30"]
-    volumes:
-      - erbot_graph:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U erbot -d erbot"]
-      interval: 5s
-      retries: 20
-    mem_limit: 768m
-    cpus: 0.5
-    logging: *logging
+networks:
+  # 공용 DB가 있는 네트워크 (~/common/docker-compose.yml이 만듭니다)
+  common:
+    external: true
 
 volumes:
   erbot_data:
-  erbot_graph:
