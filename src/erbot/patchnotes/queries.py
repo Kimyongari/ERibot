@@ -1,5 +1,7 @@
 """패치노트 조회 기능. MCP 서버(server.py)와 디스코드 명령이 함께 씁니다."""
 
+import re
+
 from erbot.common.db import Database
 from erbot.gamedata.repository import GameData
 from erbot.patchnotes import views
@@ -26,15 +28,32 @@ def patch_notes(conn: Database, version: str = "latest", entity_type: str | None
     return views.render_patch(articles, changes, comments, max(20, min(max_lines, 300)))
 
 
+_SLOT_RE = re.compile(r"^(.+?)\s*([QWERPD]\d?)$", re.IGNORECASE)   # '재키 Q', '재키Q'
+
+
+def _skill_filter(skill: str | None) -> str | None:
+    """'Q' -> '(Q)'처럼 스킬 칸이면 괄호 표기로, 스킬 이름이면 그대로."""
+    if not skill or not skill.strip():
+        return None
+    s = skill.strip()
+    return f"({s.upper()})" if re.fullmatch(r"[QWERPD]\d?", s, re.IGNORECASE) else s
+
+
 def change_history(conn: Database, name: str, entity_type: str | None = None,
-                   limit_patches: int = 6, version: str | None = None) -> str:
+                   limit_patches: int = 6, version: str | None = None, skill: str | None = None) -> str:
     repo = PatchNoteRepository(conn)
-    resolution = repo.resolve(name, entity_type, _skill_owner_names(conn))
+    owners = _skill_owner_names(conn)
+    resolution = repo.resolve(name, entity_type, owners)
+    if resolution.entity is None and not skill and (m := _SLOT_RE.match(name.strip())):
+        base = repo.resolve(m.group(1), entity_type, owners)   # '재키 Q' -> 재키 + Q
+        if base.entity is not None:
+            resolution, skill = base, m.group(2)
     if resolution.entity is None:
         return views.render_candidates(name, resolution.candidates)
     entity = resolution.entity
-    history = repo.entity_history(entity["id"], max(1, min(limit_patches, 20)), version, resolution.skill)
-    return views.render_history(entity, history, repo.entity_patch_count(entity["id"]), resolution.skill)
+    target = _skill_filter(skill) or resolution.skill
+    history = repo.entity_history(entity["id"], max(1, min(limit_patches, 20)), version, target)
+    return views.render_history(entity, history, repo.entity_patch_count(entity["id"]), target)
 
 
 def search_changes(conn: Database, keyword: str, entity_type: str | None = None,

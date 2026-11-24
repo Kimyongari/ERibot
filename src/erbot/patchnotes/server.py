@@ -46,18 +46,22 @@ def get_patch_notes(version: str = "latest", entity_type: EntityType | None = No
 
 @mcp.tool()
 def get_change_history(name: str, entity_type: EntityType | None = None, limit_patches: int = 6,
-                       version: str | None = None) -> str:
+                       version: str | None = None, skill: str | None = None) -> str:
     """실험체, 아이템, 특성 하나의 패치별 변경 이력을 최신순으로 보여줍니다(개발자 코멘트 포함).
     name: '미르카', '아흐라만의 손길', '취약' 같은 한국어 이름. 스킬 이름('다운버스트')을 넣으면
-    그 스킬을 가진 실험체의 해당 스킬 변경만 보여줍니다. version을 주면 그 버전만 봅니다."""
-    return queries.change_history(_conn(), name, entity_type, limit_patches, version)
+    그 스킬을 가진 실험체의 해당 스킬 변경만 보여줍니다.
+    skill: 스킬 칸('Q','W','E','R','P','D') 또는 스킬 이름으로 좁힙니다. 예) '재키 Q' -> name='재키', skill='Q'.
+    version을 주면 그 버전만 봅니다. 대상이 분명하면 이 도구 한 번으로 충분합니다."""
+    return queries.change_history(_conn(), name, entity_type, limit_patches, version, skill)
 
 
 @mcp.tool()
 def search_changes(keyword: str, entity_type: EntityType | None = None, version: str | None = None,
                    limit: int = 30) -> str:
-    """변경 내용에 키워드가 들어간 줄을 찾습니다. 예) '쿨다운', '이동 속도', '코발트', '삭제'.
-    어떤 대상인지 모르는 질문(예: '이동 속도 너프된 거 뭐 있어?')에 씁니다."""
+    """변경 내용(본문, 세부 대상, 대상 이름, 분류·섹션)에 키워드가 들어간 줄을 찾습니다.
+    예) '쿨다운', '이동 속도', '삭제'. 어떤 대상인지 모르는 질문(예: '이동 속도 너프된 거 뭐 있어?')에 씁니다.
+    모드 전용 보정은 모드 이름('코발트 프로토콜', '럼블 아웃')으로 찾고 version으로 좁히세요.
+    결과의 '(모드 전용: …)'은 일반 랭크에 적용되지 않는 줄입니다."""
     return queries.search_changes(_conn(), keyword, entity_type, version, limit)
 
 
