@@ -1,0 +1,210 @@
+# 에리봇 (erbot)
+
+이터널 리턴 패치노트와 전적을 디스코드에서 물어보면 답해 주는 봇입니다.
+기능마다 MCP 서버로 도구화하고, LLM 에이전트가 질문에 맞는 도구를 골라 부르며 답합니다.
+패치노트 349개를 **지식그래프(PostgreSQL + Apache AGE)와 벡터(pgvector)** 로 엮어,
+내 전적에 맞춘 패치 브리핑, 여러 단계의 파급 효과, 뜻으로 찾는 검색을 합니다(GraphRAG).
+
+```
+@에리봇 이번 패치에 미르카 뭐 바뀌었어?
+→ 13.1 패치(2026-11-19)에서 R 다운버스트만 바뀌었어요.
+  - 사거리 5m → 5.5m
+  - 에어본 지속 시간 0.8초 → 1초
+```
+
+## 기능
+
+| 기능 | 내용 |
+|---|---|
+| 패치노트 질의응답 | 공식 패치노트를 버전별로 수집하고, 한 줄 한 줄을 **실험체 / 아이템 / 특성 / 아이템 스킬 / 지역 / 시스템** 대상별로 나눠 저장. 대상별 변경 이력, 버전별 요약, 키워드 검색 (함수 호출) |
+| 시점 질문 | "9.5 때 가넷 E 쿨다운?", "이 값 언제부터야?", "되돌린 조정 있어?" `A → B` 줄 1만 4천여 개를 유효 구간이 있는 **시점 사실**로 정리. 버전을 안 말하면 최신 기준이고, 답 끝에 항상 기준 버전을 적음 |
+| 전적 | 닉네임으로 이번 시즌 랭크와 최근 20게임 (dak.gg 구성, LLM 없이 카드 이미지) |
+| **맞춤 패치 브리핑** (GraphRAG) | 내 최근 20게임의 실험체·무기군·장비·증강에서 출발해 그래프를 1~3단계 따라가, 이번 패치에서 **나와 이어진 변경만** 영향이 큰 순서로. "체이서(5회 맞춤) → 재료 VF 혈액 샘플"처럼 왜 관련 있는지 경로를 보여 줌 |
+| **파급 효과** (GraphRAG) | 아이템·재료·고유 효과·무기 스킬 변경이 무기군을 거쳐 어떤 실험체에 간접 영향을 주는지 (Cypher 멀티홉) |
+| **의미 검색** (GraphRAG) | "교전 능력 보완하려고 상향된 실험체"처럼 이름 없이 서술한 질문. 벡터+키워드 하이브리드(RRF) 뒤 그래프로 같은 패치의 연결 변경과 이전·이후 변경을 붙임 |
+| 대화 | 멘션이나 DM으로 자유롭게 질문. "그럼 Q는?"처럼 이어지는 질문도 이해 |
+
+## 사용법 (디스코드)
+
+- 봇을 멘션하거나 DM으로 물어보면 됩니다.
+- 바로가기 명령
+  - `/질문 내용` 무엇이든 물어보기
+  - `/전적 닉네임` 이번 시즌 요약과 최근 20게임 카드 (기본은 나만 보기, `공개` 옵션으로 채널 공개)
+  - `/브리핑 닉네임` 내 최근 20게임 기준, 이번 패치에서 나와 관련된 변경만 (기본은 나만 보기)
+  - `/변경이력 대상` 실험체·아이템·특성의 패치별 변경. 자동완성 지원. LLM을 거치지 않아 빠르고 무료
+  - `/패치노트 버전` 버전 핵심 요약 (비우면 최신)
+  - `/도움말`, `/대화초기화`
+
+## 구조
+
+```
+src/erbot/
+├── config.py              환경변수
+├── app.py                 구성 요소 조립 (CLI와 봇이 공유)
+├── cli.py                 erbot sync / ask / history / graph / eval / stats / bot
+├── common/                공통: SQLite 스키마, ER Open API 클라이언트, 프로세스 간 요청 간격 제한
+├── gamedata/              ER API 데이터 테이블 + 한국어 이름 사전 (실험체·아이템·특성·스킬)
+├── patchnotes/            패치노트 기능
+│   ├── crawler.py           공식 사이트 목록 JSON + 본문 HTML 수집
+│   ├── parser.py            HTML → 카테고리/제목/목록 구조
+│   ├── classifier.py        줄마다 실험체·아이템·특성 등 대상 판정 (이름 사전 매칭)
+│   ├── repository.py        저장·조회 (pn_patch, pn_entity, pn_change, pn_comment)
+│   ├── facts.py             "속성 A → B" 줄 → 시점 사실(pn_fact: 이전값·새값·유효 구간·상향/하향·되돌림)
+│   ├── temporal.py          시점 질의 (그 버전 때 값, 수치 변화, 되돌린 조정)
+│   ├── queries.py, views.py 조회 기능과 텍스트 출력
+│   └── server.py            MCP 서버 (도구 9개)
+├── records/               전적 기능
+│   ├── service.py, views.py
+│   └── server.py            MCP 서버 (도구 2개)
+├── graph/                 GraphRAG 기능
+│   ├── ontology.py          SQLite → 노드·간선·검색 문서 (실험체-스킬-무기군-아이템-재료-고유 효과-특성-패치)
+│   ├── store.py             PostgreSQL 연결: Apache AGE(Cypher) + pgvector
+│   ├── loader.py            그래프 적재(라벨 테이블에 SQL로 대량 적재) + 임베딩(내용 해시 캐시)
+│   ├── embeddings.py        OpenRouter 임베딩 (baai/bge-m3, 1024차원)
+│   ├── queries.py           Cypher 멀티홉 질의, 벡터·키워드 검색
+│   ├── service.py           맞춤 브리핑, 파급 효과, 하이브리드 검색과 출력
+│   └── server.py            MCP 서버 (도구 3개)
+├── evaluation/runner.py   정답 세트(eval/golden.json)로 검색 방식·답변 비교
+├── agent/                 에이전트
+│   ├── mcp_hub.py           MCP 서버들을 stdio로 띄우고 도구를 '서버__도구'로 모음
+│   ├── agent.py             LLM 도구 호출 루프
+│   ├── llm.py, prompts.py   OpenRouter 클라이언트, 시스템 프롬프트
+└── discord_bot/           디스코드: 멘션 대화, 슬래시 명령, 대화 기억, 메시지 모양
+```
+
+질문 하나의 흐름:
+
+```
+디스코드 메시지 → Agent → LLM(OpenRouter)이 도구 선택
+                       → McpHub → patchnotes / records / graph MCP 서버 (stdio 하위 프로세스)
+                       → 결과를 LLM에 돌려줌 → ... → 최종 답변 (+ 📌 기준 버전)
+```
+
+### 지식그래프
+
+```
+(Character)-[:USES_WEAPON]->(Weapon)<-[:FOR_WEAPON]-(Item)<-[:MATERIAL_OF]-(Item 재료)
+(Character)-[:HAS_SKILL]->(Skill)          (Item)-[:HAS_EFFECT]->(Effect 고유 효과)
+(Character|Skill|Weapon|Item|Effect|Trait)-[:CHANGED_IN {mode, buff, nerf, doc}]->(Patch {seq, version})
+```
+
+- 노드 2,246개, 간선 15,772개, 검색 문서 12,999개(패치 글 × 대상 × 모드, 개발자 코멘트 포함)
+- 구조(무기군·조합식·스킬)는 ER Open API 데이터 테이블에서, 변경은 패치노트에서 옵니다.
+  둘을 이름 사전으로 이어서 "이 재료가 바뀌면 어떤 실험체가 영향을 받나"를 질의할 수 있습니다.
+- `CHANGED_IN.doc`이 pgvector 문서와 그래프를 잇습니다. 벡터로 찾은 문서에서 그래프로 넓히고, 그래프로 찾은 변경의 원문을 문서에서 꺼냅니다.
+- 시점 사실(`pn_fact`)은 같은 속성의 변경을 시간순으로 이어 `valid_from ~ valid_to`(패치 순번)를 붙입니다. 예전 값으로 돌아간 변경은 `reverted`로 표시합니다.
+
+예) 맞춤 브리핑이 쓰는 질의 하나 (내 장비의 재료가 이번 패치에 바뀌었나)
+
+```cypher
+MATCH (i:Item)<-[:MATERIAL_OF*1..2]-(x:Item) WHERE i.key IN $my_items
+MATCH (x)-[c:CHANGED_IN]->(p:Patch) WHERE p.key IN $patches AND c.mode IN $modes
+RETURN DISTINCT i.name, x.name, c.doc, c.buff, c.nerf, c.mode
+```
+
+### MCP 도구
+
+| 서버 | 도구 | 하는 일 |
+|---|---|---|
+| patchnotes | `list_patches` | 최근 패치 목록 |
+| | `get_patch_notes` | 버전별 변경을 대상별로 묶어 보기 (`entity_type`으로 좁히기) |
+| | `get_change_history` | 실험체·아이템·특성 하나의 패치별 이력 (스킬 이름도 가능) |
+| | `search_changes` | 변경 내용 키워드 검색 |
+| | `find_entities` | 이름 일부·오타로 정확한 이름 찾기 |
+| | `get_character_info` | 무기군, 스킬 이름, 마지막 변경 패치 |
+| | `get_value_at` | 그 버전 시점의 수치와 언제부터 그 값인지 (기본 최신) |
+| | `get_value_timeline` | 한 속성의 패치별 변화 (상향/하향, 되돌림) |
+| | `find_reverted_changes` | 예전 값으로 되돌린 조정 |
+| records | `get_player_summary` | 현재 시즌 랭크 요약 |
+| | `get_recent_matches` | 이번 시즌 요약 + 최근 20게임 |
+| graph | `get_my_patch_briefing` | 내 최근 20게임 기준 맞춤 패치 브리핑 (경로 포함) |
+| | `get_patch_impact` | 패치 전체 또는 대상 하나의 파급 효과 (멀티홉) |
+| | `search_patch_semantics` | 벡터+키워드+그래프 하이브리드 검색 |
+
+각 서버는 단독으로도 실행됩니다(`python -m erbot.patchnotes.server`). Claude Desktop 같은 다른 MCP 클라이언트에 붙일 수 있습니다.
+기능을 추가하려면 `src/erbot/<기능>/server.py`를 만들고 `agent/mcp_hub.py`의 `DEFAULT_SERVERS`에 한 줄을 더하면 됩니다.
+
+## 시작하기
+
+준비물: Python 3.12+, [uv](https://docs.astral.sh/uv/), Docker, 키 3개
+
+```bash
+cp .env.example .env   # DISCORD_TOKEN, OPENROUTER_KEY, ER_API_KEY, GRAPH_DB_PASSWORD 입력
+uv sync
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d graphdb   # 그래프 DB (127.0.0.1:5433)
+uv run erbot sync      # 게임 데이터 + 패치노트 수집 + 시점 사실 + 그래프·임베딩 (처음 한 번 약 15분)
+uv run erbot ask "이번 패치 요약해 줘"   # 디스코드 없이 시험
+uv run erbot bot       # 봇 실행 (6시간마다 새 패치노트 수집, 바뀌면 그래프도 다시 만듦)
+```
+
+그래프 DB가 없어도 패치노트·시점 질문·전적은 동작하고, graph 도구만 "준비되지 않음"을 돌려줍니다.
+
+디스코드 개발자 포털 설정
+1. Bot 탭에서 토큰 발급, **Message Content Intent** 켜기 (멘션 대화용)
+2. OAuth2 URL Generator에서 scope `bot`, `applications.commands`, 권한 `Send Messages`, `Embed Links`, `Read Message History`로 초대
+
+## 모델과 비용
+
+- 기본 모델: `anthropic/claude-haiku-5.5` (OpenRouter, 입력 $0.10 / 출력 $0.50, 100만 토큰당). 도구 호출이 안정적이고 한국어가 자연스럽습니다.
+- 실측: 질문 1개에 입력 약 1만 3천, 출력 약 300토큰으로 약 2~3원 수준 (도구 설명이 늘어 입력이 커짐)
+- 임베딩: `baai/bge-m3` (다국어, 1024차원). 전체 1만 3천 문서를 한 번 만드는 데 약 6분, 수십 원. 내용 해시로 캐시해 새 패치 문서만 추가로 만듭니다.
+- `OPENROUTER_MODEL`, `EMBEDDING_MODEL`로 바꿀 수 있습니다.
+- `/변경이력`, `/전적`은 LLM을 쓰지 않습니다.
+
+## 데이터와 약관
+
+- 패치노트: playeternalreturn.com 공식 패치노트. 요청 사이 1초 간격으로 수집
+- 전적·이름 사전: [Eternal Return Open API](https://developer.eternalreturn.io). 개인 키 한도(초당 1회, burst 2)를 봇과 MCP 서버가 파일 잠금으로 나눠 씁니다.
+- API 이용약관에 따라 요청한 닉네임 한 명의 결과만 보여 주고 다른 참가자 닉네임은 다루지 않습니다. `/전적`은 기본이 나만 보기입니다. 영리 목적 사용은 사전 승인이 필요합니다.
+- 자세한 분석: [docs/ER_API.md](docs/ER_API.md), 서버 배포 분석: [docs/ANALYSIS.md](docs/ANALYSIS.md)
+
+## 배포 (Docker)
+
+```bash
+docker compose up -d --build    # bot(512MB) + graphdb(768MB), 바깥 포트 없음
+docker compose exec bot erbot sync
+docker compose exec bot erbot stats
+```
+
+graphdb 이미지는 `apache/age:release_PG16_1.6.0`(amd64·arm64)에 pgvector를 더한 것입니다(`docker/graphdb/`). OCI 서버(ARM)에서도 그대로 빌드됩니다.
+
+## 평가
+
+정답 세트 `eval/golden.json` (시점 10, 파급 6, 의미 14문항)로 검색 방식과 답변을 비교합니다. 결과 전체: [docs/EVAL_RESULTS.md](docs/EVAL_RESULTS.md)
+
+답변 정확도 (같은 모델 `claude-haiku-5.5`, 도구만 다름)
+
+| 유형 | 그래프·시점 도구 없는 봇 | 전체 봇 (GraphRAG) |
+|---|---|---|
+| 시점 수치 | 8/10 | **10/10** |
+| 파급 효과 (정답 실험체 80% 이상) | 1/6 (평균 재현율 19%) | **6/6 (100%)** |
+| 의미 검색 | 9/14 | **12/14** |
+| 평균 도구 호출 / 토큰 / 응답 시간 | 4.1회 / 23,632 / 9.3초 | **2.1회 / 18,856 / 7.5초** |
+
+검색 단계 (LLM 없이)
+
+| 의미 검색 14문항 | Hit@1 | Hit@5 | MRR@10 |
+|---|---|---|---|
+| 키워드 (LIKE) | 43% | 50% | 0.46 |
+| 벡터 (bge-m3) | 43% | 57% | 0.48 |
+| **하이브리드 (RRF)** | **57%** | **79%** | **0.63** |
+
+| 파급 효과 6문항 | 재현율 | 정밀도 |
+|---|---|---|
+| 키워드 / 벡터 / 하이브리드 검색 | 43% / 22% / 33% | 8% / 19% / 23% |
+| **그래프 (Cypher 멀티홉)** | **100%** | **92%** |
+
+- 파급 효과 정답(영향 받는 실험체)은 그래프가 아니라 게임 데이터(무기군·조합식)에서 SQL로 따로 계산해 비교합니다.
+- 의미 검색 질문은 개발자 코멘트를 그대로 베끼지 않고 바꿔 썼습니다. 놓친 문항(10위 밖 3개)은 질문 재작성이나 재순위 모델로 개선할 여지가 있습니다.
+
+## 개발
+
+```bash
+uv run pytest
+uv run ruff check src tests
+uv run erbot history 미르카      # LLM 없이 조회 결과 확인
+uv run erbot reparse             # 분류 규칙을 고친 뒤 저장된 본문으로 다시 분류
+uv run erbot graph               # 지식그래프·임베딩 다시 만들기
+uv run erbot eval                # 검색 평가 (LLM 없음)
+uv run erbot eval --answers      # 답변까지 비교 (LLM 비용 약 수백 원)
+```

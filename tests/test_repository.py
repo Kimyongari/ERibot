@@ -1,0 +1,62 @@
+import pytest
+
+from erbot.patchnotes import queries
+from erbot.patchnotes.classifier import classify_block
+from erbot.patchnotes.crawler import ArticleRef
+from erbot.patchnotes.parser import extract_content, parse_content
+from erbot.patchnotes.repository import PatchNoteRepository, parse_title
+
+
+@pytest.mark.parametrize(
+    ("title", "version", "kind", "date"),
+    [
+        ("2026.11.19 - 13.1 패치노트", "13.1", "patch", "2026-11-19"),
+        ("13.0b 핫픽스", "13.0b", "hotfix", "2026-11-13"),
+        ("[수정] 12.5a 핫픽스", "12.5a", "hotfix", "2026-11-13"),
+        ("13.0 패치노트 Part.2 - 실험체 및 아이템 (2026.11.12)", "13.0", "patch", "2026-11-12"),
+        ("2025.03.27 - 1.43.1 패치노트", "1.43.1", "patch", "2025-03-27"),
+        ("1.43.1a 핫픽스", "1.43.1a", "hotfix", "2026-11-13"),
+    ],
+)
+def test_parse_title(title, version, kind, date):
+    assert parse_title(title, "2026-11-12T23:00:00.000000Z") == (version, kind, date)
+
+
+@pytest.fixture
+def repo(conn, sample_html, dictionary):
+    title, content = extract_content(sample_html)
+    blocks = [classify_block(b, dictionary) for b in parse_content(content, title).blocks]
+    repository = PatchNoteRepository(conn)
+    repository.save_article(ArticleRef(1, title, "2026-01-01T00:00:00Z", "u1"), title, content, blocks)
+    return repository
+
+
+def test_history_groups_by_patch_and_includes_comment(repo):
+    resolution = repo.resolve("테스트맨")
+    assert resolution.entity["type"] == "character"
+    history = repo.entity_history(resolution.entity["id"])
+    patch, rows, comment = history[0]
+    assert patch["version"] == "9.9"
+    assert len(rows) == 3  # 스킬 2줄 + 코발트 보정 1줄
+    assert comment.startswith("테스트맨의 교전 능력")
+
+
+def test_resave_replaces_previous_lines(repo, conn, sample_html, dictionary):
+    title, content = extract_content(sample_html)
+    blocks = [classify_block(b, dictionary) for b in parse_content(content, title).blocks]
+    repo.save_article(ArticleRef(1, title, "2026-01-01T00:00:00Z", "u2"), title, content, blocks)
+    assert conn.execute("SELECT COUNT(*) FROM pn_patch").fetchone()[0] == 1
+    assert repo.known_updates() == {1: "u2"}
+
+
+def test_resolve_by_skill_name_and_partial_name(repo):
+    by_skill = repo.resolve("시험 타격", skill_owner={"시험 타격": "테스트맨"})
+    assert by_skill.entity["name"] == "테스트맨" and by_skill.skill == "시험 타격"
+    assert repo.resolve("팔찌").entity["name"] == "시험의 팔찌"
+    assert repo.resolve("없는이름").entity is None
+
+
+def test_latest_version_and_search(repo, conn):
+    assert [a["version"] for a in repo.articles_for("latest")] == ["9.9"]
+    text = queries.search_changes(conn, "쿨다운")
+    assert "테스트맨" in text and "8초 → 7초" in text
