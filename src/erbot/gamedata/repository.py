@@ -1,0 +1,101 @@
+"""게임 데이터 조회: 코드 <-> 한국어 이름."""
+
+import json
+import sqlite3
+from functools import cached_property
+
+from erbot.gamedata.constants import MASTERY_KO, TRAIT_GROUP_KO, WEAPON_ENUM_KO
+
+
+class GameData:
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+
+    def _names(self, prefix: str) -> dict[int, str]:
+        rows = self.conn.execute(
+            "SELECT key, value FROM gd_l10n WHERE key LIKE ? || '%'", (prefix,)
+        ).fetchall()
+        out = {}
+        for r in rows:
+            tail = r["key"][len(prefix):]
+            if tail.isdigit() and r["value"].strip():
+                out[int(tail)] = r["value"].strip()
+        return out
+
+    # --- 코드 -> 이름 ----------------------------------------------------
+    @cached_property
+    def character_names(self) -> dict[int, str]:
+        codes = {r["code"] for r in self.conn.execute("SELECT code FROM gd_character")}
+        names = self._names("Character/Name/")
+        return {c: n for c, n in names.items() if not codes or c in codes}
+
+    @cached_property
+    def item_names(self) -> dict[int, str]:
+        codes = {r["code"] for r in self.conn.execute("SELECT code FROM gd_item")}
+        names = self._names("Item/Name/")
+        return {c: n for c, n in names.items() if not codes or c in codes}
+
+    @cached_property
+    def trait_names(self) -> dict[int, str]:
+        codes = {r["code"] for r in self.conn.execute("SELECT code FROM gd_trait")}
+        names = self._names("Trait/Name/")
+        return {c: n for c, n in names.items() if not codes or c in codes}
+
+    @cached_property
+    def skill_owner(self) -> dict[str, int]:
+        """스킬 이름 -> 실험체 코드. 스킬 그룹 코드 1CCCS00 의 CCC가 실험체 코드."""
+        owners: dict[str, int] = {}
+        for group, name in self._names("Skill/Group/Name/").items():
+            text = str(group)
+            if len(text) == 7 and text.startswith("1"):
+                char = int(text[1:4])
+                if char in self.character_names:
+                    owners.setdefault(name, char)
+        return owners
+
+    def character_name(self, code: int | None) -> str:
+        return self.character_names.get(code or -1, f"실험체#{code}")
+
+    def item_name(self, code: int | None) -> str:
+        return self.item_names.get(code or -1, f"아이템#{code}")
+
+    def trait_name(self, code: int | None) -> str:
+        return self.trait_names.get(code or -1, f"특성#{code}")
+
+    @staticmethod
+    def weapon_name(mastery_code: int | None) -> str:
+        return MASTERY_KO.get(mastery_code or -1, "-")
+
+    def character_weapons(self, code: int) -> list[str]:
+        row = self.conn.execute("SELECT weapon_codes FROM gd_character WHERE code = ?", (code,)).fetchone()
+        if not row:
+            return []
+        return [WEAPON_ENUM_KO.get(w, w) for w in json.loads(row["weapon_codes"])]
+
+    def trait_group(self, code: int) -> str | None:
+        row = self.conn.execute("SELECT trait_group FROM gd_trait WHERE code = ?", (code,)).fetchone()
+        return TRAIT_GROUP_KO.get(row["trait_group"], row["trait_group"]) if row else None
+
+    # --- 이름 -> 코드 (패치노트 분류용) -----------------------------------
+    def name_index(self) -> dict[str, dict[str, int]]:
+        def invert(d: dict[int, str]) -> dict[str, int]:
+            out: dict[str, int] = {}
+            for code, name in sorted(d.items()):
+                out.setdefault(name, code)
+            return out
+
+        return {
+            "character": invert(self.character_names),
+            "item": invert(self.item_names),
+            "trait": invert(self.trait_names),
+            "skill": dict(self.skill_owner),
+        }
+
+    # --- 시즌 ------------------------------------------------------------
+    def current_season(self) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM gd_season WHERE is_current = 1 ORDER BY season_id DESC LIMIT 1"
+        ).fetchone()
+
+    def is_empty(self) -> bool:
+        return self.conn.execute("SELECT COUNT(*) FROM gd_l10n").fetchone()[0] == 0

@@ -1,0 +1,84 @@
+import pytest
+
+from erbot.agent.agent import ensure_version_footer
+from erbot.patchnotes import temporal
+from erbot.patchnotes.facts import build_facts, direction_of, parse_fact
+from tests.kg_fixture import seed
+
+
+@pytest.mark.parametrize(
+    ("text", "attribute", "before", "after", "direction"),
+    [
+        ("쿨다운 11/10.5/10초 → 13/12.5/12초", "쿨다운", "11/10.5/10초", "13/12.5/12초", "nerf"),
+        ("기본 체력 930 → 900", "기본 체력", "930", "900", "nerf"),
+        ("받는 피해량 99% → 101%", "받는 피해량", "99%", "101%", "nerf"),
+        ("받는 피해 감소 50% → 55%", "받는 피해 감소", "50%", "55%", "buff"),
+        ("등급: 고급 → 희귀", "등급", "고급", "희귀", "change"),
+        ("단검(D2) 적 이동 속도 감소 30/40/50% → 20/25/30%", "단검(D2) 적 이동 속도 감소", "30/40/50%",
+         "20/25/30%", "nerf"),
+        ("발동 조건 현재 체력 60% 이상 → 현재 체력 70% 이상", "발동 조건 현재 체력", "60% 이상",
+         "현재 체력 70% 이상", "change"),
+    ],
+)
+def test_parse_fact(text, attribute, before, after, direction):
+    fact = parse_fact(text)
+    assert (fact.attribute, fact.before, fact.after, fact.direction) == (attribute, before, after, direction)
+
+
+def test_parse_fact_rejects_non_value_lines():
+    assert parse_fact("이제 무기 스킬은 자동으로 레벨 업 됩니다.") is None
+    assert parse_fact("A → B → C") is None
+    assert parse_fact("기존: 7/14 레벨 → 5/10/15 레벨") is None   # 속성 이름이 없는 줄
+
+
+def test_mixed_direction_is_change():
+    assert direction_of("피해량", "10/20", "12/18") == "change"
+
+
+@pytest.fixture
+def facts_db(conn):
+    seed(conn)
+    build_facts(conn)
+    return conn
+
+
+def test_timeline_links_validity_and_revert(facts_db):
+    rows = facts_db.execute(
+        "SELECT patch_seq, valid_to_seq, reverted FROM pn_fact WHERE attribute = '쿨다운' ORDER BY patch_seq"
+    ).fetchall()
+    assert [tuple(r) for r in rows] == [(1, 2, 0), (2, 4, 0), (4, None, 1)]  # 3.0에서 1.0 때 값으로 되돌림
+
+
+def test_value_at_past_version_and_footer(facts_db):
+    text = temporal.value_at(facts_db, "테스트맨", "Q 쿨다운", "2.0a")
+    assert "**11/10/9초**" in text and "2.0(2025-02-01)부터" in text
+    assert text.endswith("📌 기준: 2.0a 패치 (2025-02-02)")
+
+
+def test_value_at_defaults_to_latest(facts_db):
+    text = temporal.value_at(facts_db, "테스트맨", "쿨다운")
+    assert "**12/11/10초**" in text and "저장된 최신" in text
+
+
+def test_value_before_first_change(facts_db):
+    text = temporal.value_at(facts_db, "테스트맨", "기본 체력", "1.0")
+    assert "**900**" in text and "3.0(2025-03-01) 이전 값" in text
+
+
+def test_mode_facts_are_separate(facts_db):
+    assert "입히는 피해량" not in temporal.value_at(facts_db, "테스트맨")
+    assert "100%" in temporal.value_at(facts_db, "테스트맨", mode="코발트 프로토콜")
+
+
+def test_unknown_version_suggests_nearby(facts_db):
+    assert "비슷한 버전" in temporal.value_at(facts_db, "테스트맨", "쿨다운", "2.9")
+
+
+def test_reverted_changes(facts_db):
+    assert "테스트맨 [시험 타격(Q)] 쿨다운" in temporal.reverted_changes(facts_db)
+
+
+def test_version_footer_is_added_only_when_missing():
+    assert ensure_version_footer("답", ["patchnotes__get_value_at"], "13.1 패치").endswith("📌 기준: 13.1 패치")
+    assert ensure_version_footer("답\n📌 기준: 9.5", ["graph__x"], "13.1") == "답\n📌 기준: 9.5"
+    assert ensure_version_footer("답", ["records__get_recent_matches"], "13.1") == "답"

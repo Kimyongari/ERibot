@@ -1,0 +1,77 @@
+"""환경변수 설정.
+
+저장소 루트의 .env와 현재 폴더의 .env를 읽습니다. 값은 로그에 남기지 않습니다.
+"""
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(PROJECT_ROOT / ".env")
+load_dotenv()
+
+DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
+DEFAULT_EMBEDDING_MODEL = "baai/bge-m3"   # 다국어(한국어) 임베딩, 1024차원
+
+
+@dataclass(frozen=True)
+class Settings:
+    discord_token: str | None
+    openrouter_key: str | None
+    openrouter_model: str
+    er_api_key: str | None
+    data_dir: Path
+    graph_db_url: str | None = None
+    embedding_model: str = DEFAULT_EMBEDDING_MODEL
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "erbot.sqlite3"
+
+    @property
+    def rate_limit_file(self) -> Path:
+        """ER API 호출 시각을 프로세스끼리 공유하는 파일."""
+        return self.data_dir / ".er_api_last_call"
+
+
+def _env(*names: str) -> str | None:
+    for name in names:
+        value = os.getenv(name)
+        if value and value.strip():
+            return value.strip()
+    return None
+
+
+def _graph_db_url() -> str | None:
+    """GRAPH_DB_URL이 있으면 그대로, 없으면 GRAPH_DB_PASSWORD로 만듭니다(로컬 기본 127.0.0.1:5433)."""
+    if url := _env("GRAPH_DB_URL"):
+        return url
+    password = _env("GRAPH_DB_PASSWORD")
+    if not password:
+        return None
+    host = _env("GRAPH_DB_HOST") or "127.0.0.1"
+    port = _env("GRAPH_DB_PORT") or "5433"
+    return f"postgresql://erbot:{password}@{host}:{port}/erbot"
+
+
+def get_settings() -> Settings:
+    data_dir = Path(_env("ERBOT_DATA_DIR") or PROJECT_ROOT / "data")
+    data_dir.mkdir(parents=True, exist_ok=True)
+    return Settings(
+        discord_token=_env("DISCORD_TOKEN"),
+        openrouter_key=_env("OPENROUTER_KEY", "OPENROUTER_API_KEY"),
+        openrouter_model=_env("OPENROUTER_MODEL") or DEFAULT_MODEL,
+        er_api_key=_env("ER_API_KEY"),
+        data_dir=data_dir,
+        graph_db_url=_graph_db_url(),
+        embedding_model=_env("EMBEDDING_MODEL") or DEFAULT_EMBEDDING_MODEL,
+    )
+
+
+def require(value: str | None, env_name: str) -> str:
+    if not value:
+        raise SystemExit(f"{env_name} 환경변수가 필요합니다. .env를 확인하세요.")
+    return value

@@ -1,0 +1,91 @@
+"""디스코드 봇 본체.
+
+- 멘션이나 DM으로 말 걸면 에이전트가 답합니다(이어지는 질문 기억).
+- 슬래시 명령은 commands.py.
+- 6시간마다 게임 데이터와 패치노트를 동기화합니다.
+"""
+
+import logging
+import re
+import time
+from collections.abc import Hashable
+
+import discord
+from discord.ext import commands, tasks
+
+from erbot.app import App
+from erbot.discord_bot.commands import register_commands
+from erbot.discord_bot.memory import ConversationMemory
+from erbot.discord_bot.messages import HELP_TEXT, split_message
+
+log = logging.getLogger(__name__)
+USER_COOLDOWN_SECONDS = 4
+_MENTION = re.compile(r"<@!?\d+>")
+
+
+class ErBot(commands.Bot):
+    def __init__(self, app: App) -> None:
+        intents = discord.Intents.default()
+        intents.message_content = True  # 멘션 대화용. 개발자 포털에서 Message Content Intent를 켜야 합니다.
+        super().__init__(command_prefix=commands.when_mentioned, intents=intents, help_command=None)
+        self.app = app
+        self.memory = ConversationMemory()
+        self._last_question: dict[int, float] = {}
+
+    async def setup_hook(self) -> None:
+        register_commands(self)
+        synced = await self.tree.sync()
+        log.info("슬래시 명령 %d개 등록", len(synced))
+        self.periodic_sync.start()
+
+    async def on_ready(self) -> None:
+        log.info("로그인: %s (서버 %d곳)", self.user, len(self.guilds))
+        await self.change_presence(activity=discord.Game(name="멘션해서 물어보세요 | /도움말"))
+
+    @tasks.loop(hours=6)
+    async def periodic_sync(self) -> None:
+        try:
+            log.info("동기화: %s", await self.app.sync())
+        except Exception:
+            log.exception("정기 동기화 실패")
+
+    async def ask(self, key: Hashable, user_id: int, question: str) -> str:
+        """에이전트에 묻고 대화 기록을 남깁니다. 같은 사람이 너무 빨리 연달아 물으면 잠깐 막습니다."""
+        now = time.monotonic()
+        if now - self._last_question.get(user_id, 0) < USER_COOLDOWN_SECONDS:
+            return "조금만 천천히 물어봐 주세요. 앞 질문을 처리하고 있어요."
+        self._last_question[user_id] = now
+        if self.app.agent is None:
+            return "에이전트가 준비되지 않았어요(OPENROUTER_KEY 확인 필요)."
+        try:
+            answer = await self.app.agent.answer(question, self.memory.history(key))
+        except Exception:
+            log.exception("에이전트 실패")
+            return "답을 만드는 중에 문제가 생겼어요. 잠시 뒤 다시 물어봐 주세요."
+        log.info("답변 완료 도구=%s 토큰=%d/%d", answer.tools_used, answer.prompt_tokens, answer.completion_tokens)
+        text = answer.text or "답을 만들지 못했어요. 질문을 조금 바꿔 다시 물어봐 주세요."
+        self.memory.add(key, question, text)
+        return text
+
+    async def on_message(self, message: discord.Message) -> None:
+        if message.author.bot:
+            return
+        is_dm = message.guild is None
+        if not is_dm and (self.user is None or self.user not in message.mentions):
+            return
+        question = _MENTION.sub("", message.content).strip()
+        if not question:
+            await message.reply(HELP_TEXT, mention_author=False)
+            return
+        async with message.channel.typing():
+            text = await self.ask((message.channel.id, message.author.id), message.author.id, question)
+        chunks = split_message(text)
+        await message.reply(chunks[0], mention_author=False)
+        for chunk in chunks[1:]:
+            await message.channel.send(chunk)
+
+
+async def start_bot(app: App, token: str) -> None:
+    bot = ErBot(app)
+    async with bot:
+        await bot.start(token)
