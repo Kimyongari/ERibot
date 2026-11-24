@@ -99,5 +99,8 @@ def render_search(keyword: str, rows: list[Row]) -> str:
     for r in rows:
         label = ENTITY_LABELS.get(r["entity_type"], r["entity_type"])
         target = f"[{r['target']}] " if r["target"] else ""
-        out.append(f"- {r['version'] or '?'} ({r['published_at']}) [{label}] {r['entity_name']}: {target}{r['text']}")
+        place = f"{r['category']} {r['section']}".strip()
+        mode = f"(모드 전용: {place}) " if is_mode_category(place) else ""
+        out.append(f"- {r['version'] or '?'} ({r['published_at']}) [{label}] {r['entity_name']}: "
+                   f"{mode}{target}{r['text']}")
     return "\n".join(out)

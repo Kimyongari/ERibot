@@ -221,10 +221,16 @@ class PatchNoteRepository:
             " JOIN pn_patch p ON p.article_id = c.article_id"
             f" WHERE c.entity_id = %s{extra} ORDER BY p.published_at DESC, p.article_id DESC, c.seq",
             params).fetchall()
+        # limit_patches는 '버전' 수입니다. 13.0처럼 한 버전이 여러 글(Part.2 실험체, Part.3 럼블 아웃)이면
+        # 글 단위로 세다가 같은 버전의 다른 글이 잘리지 않도록, 버전이 바뀔 때만 셉니다.
         grouped: dict[int, list[Row]] = {}
+        versions: list[str] = []
         for r in rows:
-            if r["article_id"] not in grouped and len(grouped) >= limit_patches:
-                break
+            key = r["version"] or f"article:{r['article_id']}"
+            if key not in versions:
+                if len(versions) >= limit_patches:
+                    break
+                versions.append(key)
             grouped.setdefault(r["article_id"], []).append(r)
         comments = self.comments_for_articles(list(grouped)) if grouped else {}
         return [(changes[0], changes, comments.get((aid, entity_id))) for aid, changes in grouped.items()]
@@ -236,7 +242,7 @@ class PatchNoteRepository:
     def search(self, keyword: str, entity_type: str | None = None, version: str | None = None,
                limit: int = 30) -> list[Row]:
         like = f"%{keyword.strip()}%"
-        params: list = [like, like, like]
+        params: list = [like] * 5
         extra = ""
         if entity_type:
             extra += " AND e.type = %s"
@@ -248,7 +254,8 @@ class PatchNoteRepository:
         return self.conn.execute(
             "SELECT c.*, e.type AS entity_type, e.name AS entity_name, p.version, p.title, p.published_at"
             " FROM pn_change c JOIN pn_entity e ON e.id = c.entity_id JOIN pn_patch p ON p.article_id = c.article_id"
-            f" WHERE (c.text ILIKE %s OR c.target ILIKE %s OR e.name ILIKE %s){extra}"
+            f" WHERE (c.text ILIKE %s OR c.target ILIKE %s OR e.name ILIKE %s"
+            f" OR c.category ILIKE %s OR c.section ILIKE %s){extra}"
             " ORDER BY p.published_at DESC, c.seq, c.id LIMIT %s", params).fetchall()
 
     def entity_names(self, entity_type: str | None, prefix: str, limit: int = 25) -> list[str]:

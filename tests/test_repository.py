@@ -92,3 +92,14 @@ def test_sync_ignores_changing_updated_at_and_remembers_bodyless(conn, sample_ht
     second = asyncio.run(sync_patchnotes(conn, crawler))
     # 1번은 오래된 글(2026-01-01 게시로 저장)이라 본문을 다시 받지 않고, 2번은 본문 없는 글로 기억해 건너뜀
     assert crawler.fetched == [] and second.saved == 0 and second.skipped == 2
+
+
+def test_history_counts_versions_not_articles(conn, sample_html, dictionary):
+    """한 버전이 여러 글로 나뉘어도(Part.2, Part.3) limit_patches=1이면 그 버전의 글을 모두 보여 줍니다."""
+    title, content = extract_content(sample_html)
+    blocks = [classify_block(b, dictionary) for b in parse_content(content, title).blocks]
+    repo = PatchNoteRepository(conn)
+    for aid in (1, 2):   # 같은 제목(같은 버전) 글 두 편
+        repo.save_article(ArticleRef(aid, title, "2026-01-01T00:00:00Z", "u"), title, content, blocks)
+    entity = repo.resolve("테스트맨").entity
+    assert len(repo.entity_history(entity["id"], limit_patches=1)) == 2

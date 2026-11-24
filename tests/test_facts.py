@@ -83,3 +83,19 @@ def test_version_footer_is_added_only_when_missing():
     assert ensure_version_footer("답", ["patchnotes__get_value_at"], "13.1 패치").endswith("📌 기준: 13.1 패치")
     assert ensure_version_footer("답\n📌 기준: 9.5", ["graph__x"], "13.1") == "답\n📌 기준: 9.5"
     assert ensure_version_footer("답", ["records__get_recent_matches"], "13.1") == "답"
+
+
+def test_search_finds_mode_adjustments_by_category(facts_db):
+    from erbot.patchnotes import queries
+
+    text = queries.search_changes(facts_db, "코발트")
+    assert "테스트맨" in text and "(모드 전용: 코발트 프로토콜)" in text and "입히는 피해량" in text
+
+
+def test_change_history_narrows_by_skill_slot(facts_db):
+    from erbot.patchnotes import queries
+
+    by_slot = queries.change_history(facts_db, "테스트맨 Q")       # 이름 뒤에 스킬 칸
+    explicit = queries.change_history(facts_db, "테스트맨", skill="Q")
+    for text in (by_slot, explicit):
+        assert "스킬 '(Q)' 관련만" in text and "쿨다운" in text and "기본 체력" not in text
