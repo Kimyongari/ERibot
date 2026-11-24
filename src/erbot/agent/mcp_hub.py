@@ -17,6 +17,7 @@ DEFAULT_SERVERS = {
     "patchnotes": "erbot.patchnotes.server",
     "records": "erbot.records.server",
     "graph": "erbot.graph.server",
+    "meta": "erbot.meta.server",
 }
 
 

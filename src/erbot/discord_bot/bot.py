@@ -3,6 +3,7 @@
 - 멘션이나 DM으로 말 걸면 에이전트가 답합니다(이어지는 질문 기억).
 - 슬래시 명령은 commands.py.
 - 6시간마다 게임 데이터와 패치노트를 동기화합니다.
+- 한 시간마다 메타 통계용 랭크 경기를 조금씩 모읍니다(하루 한도까지, API 한도에 걸리면 쉬었다 이어 감).
 """
 
 import logging
@@ -37,10 +38,12 @@ class ErBot(commands.Bot):
         synced = await self.tree.sync()
         log.info("슬래시 명령 %d개 등록", len(synced))
         self.periodic_sync.start()
+        if self.app.settings.meta_collect and self.app.api is not None:
+            self.meta_collect.start()
 
     async def on_ready(self) -> None:
         log.info("로그인: %s (서버 %d곳)", self.user, len(self.guilds))
-        await self.change_presence(activity=discord.Game(name="멘션해서 물어보세요 | /도움말"))
+        await self.change_presence(activity=discord.Game(name="/질문 · /전적"))
 
     @tasks.loop(hours=6)
     async def periodic_sync(self) -> None:
@@ -48,6 +51,21 @@ class ErBot(commands.Bot):
             log.info("동기화: %s", await self.app.sync())
         except Exception:
             log.exception("정기 동기화 실패")
+
+    @tasks.loop(hours=1)
+    async def meta_collect(self) -> None:
+        from erbot.meta.service import collect_once
+
+        s = self.app.settings
+        try:
+            await collect_once(self.app.api, self.app.conn, max_games=max(50, s.meta_daily_games // 16),
+                               daily_games=s.meta_daily_games, keep_patches=s.meta_keep_patches)
+        except Exception:
+            log.exception("메타 수집 실패")
+
+    @meta_collect.before_loop
+    async def _wait_before_collect(self) -> None:
+        await self.wait_until_ready()
 
     async def ask(self, key: Hashable, user_id: int, question: str) -> str:
         """에이전트에 묻고 대화 기록을 남깁니다. 같은 사람이 너무 빨리 연달아 물으면 잠깐 막습니다."""

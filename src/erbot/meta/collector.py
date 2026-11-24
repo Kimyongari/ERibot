@@ -1,0 +1,245 @@
+"""랭크 경기 수집기.
+
+ER Open API에는 '실험체 전체 승률' 같은 집계 API가 없어서, 경기를 표본으로 모아 직접 집계합니다.
+
+흐름 (경기 1건에 호출 약 1.2~1.4번)
+  1) 상위 랭커 목록(출발점) -> 닉네임
+  2) 닉네임 -> 임시 userId -> 최근 경기 목록 한 쪽(10경기)에서 이번 시즌 랭크 스쿼드 경기 ID
+  3) 경기 상세 1번 = 참가자 전원 기록 -> 필요한 칸만 저장
+  4) 그 경기 참가자 몇 명을 다음 출발점으로 (상위 랭커에 치우치지 않도록 표본을 넓힘)
+
+- 닉네임과 userId는 메모리에서만 쓰고 저장하지 않습니다(약관: 개인 식별 정보 비공개).
+- 하루 수집량(기본 3,000경기)을 넘지 않습니다. 날짜는 한국 시간 기준.
+- 429/403(API 한도)을 받아도 멈추지 않습니다. 5분 쉬고 같은 요청부터 다시 하며, 계속 막히면 쉬는 시간을
+  두 배씩(최대 1시간) 늘립니다. 몇 번 쉬었는지는 mt_collect_log.rate_limits와 로그에 남깁니다.
+- 같은 DB에서 수집기가 둘 이상 돌지 않도록 advisory lock을 잡습니다.
+"""
+
+import asyncio
+import logging
+import random
+import re
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+
+from erbot.common.db import Database
+from erbot.common.er_api import ErApiClient, ErApiError, ErApiNotFound, ErApiRateLimited
+from erbot.gamedata.repository import GameData
+
+log = logging.getLogger(__name__)
+KST = timezone(timedelta(hours=9))
+RANKED, SQUAD = 3, 3
+COLLECT_LOCK = 20261125
+PATCH_HOUR_KST = 12        # 패치 당일 정오(점검 종료 무렵)부터 새 패치로 봅니다
+EXPAND_PER_GAME = 3        # 경기 하나에서 다음 출발점으로 쓸 참가자 수
+BACKOFF_FIRST = 300        # API 한도에 걸리면 처음 쉬는 시간(초)
+BACKOFF_MAX = 3600
+_BASE_VERSION = re.compile(r"^\d+\.\d+(?:\.\d+)?")
+
+
+@dataclass
+class CollectReport:
+    games: int = 0
+    calls: int = 0
+    skipped: int = 0
+    rate_limits: int = 0   # API 한도에 걸려 쉬었다 이어 간 횟수
+    status: str = "done"
+    message: str = ""
+    patches: set[str] = field(default_factory=set)
+
+    def summary(self) -> str:
+        text = f"메타 수집: 새 경기 {self.games}, API 호출 {self.calls}, 상태 {self.status}"
+        if self.rate_limits:
+            text += f", API 한도로 쉼 {self.rate_limits}번"
+        return text + (f" ({self.message})" if self.message else "")
+
+
+def parse_time(value: str) -> datetime:
+    """'2026-11-22T15:46:16.016+0900' -> aware datetime."""
+    return datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%f%z")
+
+
+class PatchCalendar:
+    """경기 시각 -> 그때 적용 중이던 패치 버전(핫픽스는 본 버전으로 묶음: 13.0a -> 13.0)."""
+
+    def __init__(self, db: Database) -> None:
+        rows = db.execute("SELECT version, published_at FROM pn_patch WHERE version IS NOT NULL"
+                          " AND published_at IS NOT NULL ORDER BY published_at, article_id").fetchall()
+        self.points: list[tuple[datetime, str]] = []
+        for r in rows:
+            m = _BASE_VERSION.match(r["version"])
+            if not m:
+                continue
+            start = datetime.fromisoformat(r["published_at"]).replace(hour=PATCH_HOUR_KST, tzinfo=KST)
+            if not self.points or self.points[-1][1] != m.group(0):
+                self.points.append((start, m.group(0)))
+
+    def at(self, when: datetime) -> str:
+        version = self.points[0][1] if self.points else "unknown"
+        for start, v in self.points:
+            if start <= when:
+                version = v
+            else:
+                break
+        return version
+
+
+def player_row(game_id: int, slot: int, p: dict) -> tuple:
+    def items(key: str) -> list[int]:
+        raw = p.get(key) or {}
+        out = []
+        for s in range(5):
+            v = raw.get(str(s))
+            if isinstance(v, list):
+                v = v[0] if v else 0
+            out.append(int(v or 0))
+        return out
+
+    return (game_id, slot, p["characterNum"], p.get("bestWeapon") or 0, p["gameRank"], bool(p.get("victory")),
+            p.get("mmrBefore"), p.get("mmrGain"), p.get("teamKill"), p.get("playerKill"),
+            p.get("playerAssistant"), p.get("damageToPlayer"), p.get("traitFirstCore") or None,
+            items("equipFirstItemForLog"), items("equipment"))
+
+
+def valid_game(players: list[dict], season_id: int) -> bool:
+    if len(players) < 6:
+        return False
+    first = players[0]
+    return (first.get("matchingMode") == RANKED and first.get("matchingTeamMode") == SQUAD
+            and first.get("seasonId") == season_id and not any(p.get("botAdded") for p in players))
+
+
+class MetaCollector:
+    def __init__(self, api: ErApiClient, db: Database, *, daily_games: int = 3000, pause: float = 0.4,
+                 backoff_first: float = BACKOFF_FIRST, backoff_max: float = BACKOFF_MAX) -> None:
+        self.api = api
+        self.db = db
+        self.backoff_first = backoff_first
+        self.backoff_max = backoff_max
+        self.daily_games = daily_games
+        self.pause = pause   # 호출 사이 추가 여유. /전적 같은 사용자 요청이 끼어들 틈을 남깁니다
+        self._log_id: int | None = None
+
+    def collected_today(self) -> int:
+        start = datetime.now(KST).replace(hour=0, minute=0, second=0, microsecond=0)
+        return self.db.execute("SELECT count(*) FROM mt_game WHERE collected_at >= %s", (start,)).fetchone()[0]
+
+    def _known(self, game_ids: list[int]) -> set[int]:
+        if not game_ids:
+            return set()
+        rows = self.db.execute("SELECT game_id FROM mt_game WHERE game_id = ANY(%s)", (game_ids,)).fetchall()
+        return {r[0] for r in rows}
+
+    async def _call(self, report: CollectReport, fn, *args):
+        """API 한 번. 한도(429/403)에 걸리면 멈추지 않고 쉬었다가 같은 요청을 다시 합니다."""
+        delay = self.backoff_first
+        while True:
+            report.calls += 1
+            try:
+                result = await fn(*args)
+                break
+            except ErApiRateLimited as exc:
+                report.rate_limits += 1
+                log.warning("메타 수집: API 한도(%s), %d초 쉬고 이어 감 (%d번째)", exc, delay, report.rate_limits)
+                self._note(report)
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, self.backoff_max)
+        if self.pause:
+            await asyncio.sleep(self.pause)
+        return result
+
+    def _note(self, report: CollectReport) -> None:
+        if self._log_id is not None:
+            self.db.execute("UPDATE mt_collect_log SET games = %s, calls = %s, rate_limits = %s WHERE id = %s",
+                            (report.games, report.calls, report.rate_limits, self._log_id))
+
+    def _save(self, game_id: int, players: list[dict], season_id: int, calendar: PatchCalendar) -> str:
+        started = parse_time(players[0]["startDtm"])
+        patch = calendar.at(started)
+        with self.db.transaction():
+            self.db.execute(
+                "INSERT INTO mt_game(game_id, season_id, patch, started_at, players) VALUES (%s, %s, %s, %s, %s)"
+                " ON CONFLICT (game_id) DO NOTHING", (game_id, season_id, patch, started, len(players)))
+            self.db.executemany(
+                "INSERT INTO mt_player(game_id, slot, character, weapon, game_rank, victory, mmr_before, mmr_gain,"
+                " team_kill, kills, assists, damage, core_trait, first_items, final_items)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                [player_row(game_id, i, p) for i, p in enumerate(players)])
+        return patch
+
+    async def run(self, max_games: int) -> CollectReport:
+        report = CollectReport()
+        lock = self.db.execute("SELECT pg_try_advisory_lock(%s)", (COLLECT_LOCK,)).fetchone()[0]
+        if not lock:
+            report.status, report.message = "skipped", "다른 수집기가 돌고 있음"
+            return report
+        log_id = self._log_id = self.db.execute("INSERT INTO mt_collect_log DEFAULT VALUES RETURNING id").fetchone()[0]
+        try:
+            await self._run(report, max_games)
+        except Exception as exc:  # 네트워크 등: 다음 실행에서 이어 감
+            report.status, report.message = "error", f"{exc.__class__.__name__}: {exc}"
+            log.exception("메타 수집 실패")
+        finally:
+            self.db.execute(
+                "UPDATE mt_collect_log SET finished_at = now(), games = %s, calls = %s, rate_limits = %s, status = %s,"
+                " message = %s WHERE id = %s",
+                (report.games, report.calls, report.rate_limits, report.status, report.message[:500], log_id))
+            self._log_id = None
+            self.db.execute("SELECT pg_advisory_unlock(%s)", (COLLECT_LOCK,))
+        return report
+
+    async def _run(self, report: CollectReport, max_games: int) -> None:
+        remaining = min(max_games, self.daily_games - self.collected_today())
+        if remaining <= 0:
+            report.status = "budget"
+            report.message = f"오늘 수집량 {self.daily_games}경기를 채움"
+            return
+        season = GameData(self.db).current_season()
+        if season is None:
+            raise ErApiError("현재 시즌을 모릅니다(게임 데이터 동기화 필요)")
+        season_id = season["season_id"]
+        calendar = PatchCalendar(self.db)
+
+        seeds = [r.get("nickname") for r in await self._call(report, self.api.top_rankers, season_id)]
+        random.shuffle(seeds)
+        frontier: deque[str] = deque(n for n in seeds if n)
+        seen_users: set[str] = set()
+        queue: deque[int] = deque()
+
+        while report.games < remaining:
+            if not queue:
+                if not frontier:
+                    report.message = "더 넓힐 출발점이 없음"
+                    break
+                nickname = frontier.popleft()
+                if nickname in seen_users:
+                    continue
+                seen_users.add(nickname)
+                try:
+                    uid = await self._call(report, self.api.user_id, nickname)
+                    games, _ = await self._call(report, self.api.user_games, uid)
+                except ErApiNotFound:
+                    continue   # 그사이 닉네임이 바뀜
+                ids = [g["gameId"] for g in games if g.get("matchingMode") == RANKED
+                       and g.get("matchingTeamMode") == SQUAD and g.get("seasonId") == season_id]
+                known = self._known(ids)
+                queue.extend(i for i in ids if i not in known)
+                continue
+            game_id = queue.popleft()
+            if self._known([game_id]):
+                continue
+            players = await self._call(report, self.api.game, game_id)
+            if not valid_game(players, season_id):
+                report.skipped += 1
+                continue
+            report.patches.add(self._save(game_id, players, season_id, calendar))
+            report.games += 1
+            # 참가자 몇 명을 다음 출발점으로 (닉네임은 메모리에서만)
+            others = [p.get("nickname") for p in players if p.get("nickname")]
+            random.shuffle(others)
+            frontier.extend(others[:EXPAND_PER_GAME])
+            if report.games % 50 == 0:
+                log.info("메타 수집 진행: %d/%d경기, 호출 %d", report.games, remaining, report.calls)
+        if report.games >= remaining and self.collected_today() >= self.daily_games:
+            report.status = "budget"

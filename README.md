@@ -22,6 +22,7 @@
 | **맞춤 패치 브리핑** (GraphRAG) | 내 최근 20게임의 실험체·무기군·장비·증강에서 출발해 그래프를 1~3단계 따라가, 이번 패치에서 **나와 이어진 변경만** 영향이 큰 순서로. "체이서(5회 맞춤) → 재료 VF 혈액 샘플"처럼 왜 관련 있는지 경로를 보여 줌 |
 | **파급 효과** (GraphRAG) | 아이템·재료·고유 효과·무기 스킬 변경이 무기군을 거쳐 어떤 실험체에 간접 영향을 주는지 (Cypher 멀티홉) |
 | **의미 검색** (GraphRAG) | "교전 능력 보완하려고 상향된 실험체"처럼 이름 없이 서술한 질문. 벡터+키워드 하이브리드(RRF) 뒤 그래프로 같은 패치의 연결 변경과 이전·이후 변경을 붙임 |
+| **전체 통계** (메타) | "이번 시즌 루치아 어때?", "루치아 첫템 뭐 가?", "투척 중에 뭐가 좋아?" 에리봇이 랭크 스쿼드 경기를 표본으로 모아(하루 최대 3,000경기, 닉네임은 저장 안 함) 실험체 승률·픽률·평균 순위, 첫템·최종 장비·증강 채택률, 실험체 순위를 집계. 답에 표본 크기와 기간을 붙임 |
 | 대화 | 멘션이나 DM으로 자유롭게 질문. "그럼 Q는?"처럼 이어지는 질문도 이해 |
 
 ## 사용법 (디스코드)
@@ -59,6 +60,12 @@ src/erbot/
 │   ├── embeddings.py        OpenRouter 임베딩 (baai/bge-m3, 1024차원)
 │   ├── queries.py           Cypher 멀티홉 질의, 벡터·키워드 검색
 │   ├── service.py           맞춤 브리핑, 파급 효과, 하이브리드 검색과 출력
+│   └── server.py            MCP 서버 (도구 3개)
+├── meta/                  전체 통계(메타)
+│   ├── collector.py         랭크 경기 수집기 (하루 한도, API 한도에 걸리면 쉬었다 이어 감, 닉네임 미저장)
+│   ├── rollup.py            경기 -> 요약표, 오래된 패치 경기 정리(요약표는 남김)
+│   ├── stats.py             실험체 성적, 빌드, 순위 조회
+│   ├── service.py           수집 -> 요약 -> 정리 한 번
 │   └── server.py            MCP 서버 (도구 3개)
 ├── evaluation/runner.py   정답 세트(eval/golden.json)로 검색 방식·답변 비교
 ├── agent/                 에이전트
@@ -130,6 +137,9 @@ RETURN DISTINCT i.name, x.name, c.doc, c.buff, c.nerf, c.mode
 | graph | `get_my_patch_briefing` | 내 최근 20게임 기준 맞춤 패치 브리핑 (경로 포함) |
 | | `get_patch_impact` | 패치 전체 또는 대상 하나의 파급 효과 (멀티홉) |
 | | `search_patch_semantics` | 벡터+키워드+그래프 하이브리드 검색 |
+| meta | `get_character_stats` | 실험체 성적(승률, 픽률, 평균 순위, 무기군별, 직전 패치 비교) |
+| | `get_character_builds` | 첫템(칸별 처음 낀 에픽 이상)·최종 장비·핵심 증강 채택률과 승률 |
+| | `get_meta_ranking` | 실험체(+무기군) 승률·픽·TOP3·평균 순위·RP 순위 |
 
 각 서버는 단독으로도 실행됩니다(`python -m erbot.patchnotes.server`). Claude Desktop 같은 다른 MCP 클라이언트에 붙일 수 있습니다.
 기능을 추가하려면 `src/erbot/<기능>/server.py`를 만들고 `agent/mcp_hub.py`의 `DEFAULT_SERVERS`에 한 줄을 더하면 됩니다.
@@ -169,6 +179,18 @@ PostgreSQL이 꼭 있어야 합니다. 패치노트·게임 데이터와 지식�
 - 전적·이름 사전: [Eternal Return Open API](https://developer.eternalreturn.io). 개인 키 한도(초당 1회, burst 2)를 봇과 MCP 서버가 파일 잠금으로 나눠 씁니다.
 - API 이용약관에 따라 요청한 닉네임 한 명의 결과만 보여 주고 다른 참가자 닉네임은 다루지 않습니다. `/전적`은 기본이 나만 보기입니다. 영리 목적 사용은 사전 승인이 필요합니다.
 - 자세한 분석: [docs/ER_API.md](docs/ER_API.md), 서버 배포 분석: [docs/ANALYSIS.md](docs/ANALYSIS.md)
+
+## 전체 통계 수집
+
+ER Open API에는 실험체 전체 승률 같은 집계 API가 없어서 경기를 표본으로 모읍니다.
+
+- 출발점: 시즌 상위 랭커 -> 최근 경기 -> 경기 상세(호출 1번에 참가자 전원) -> 그 참가자로 넓혀 감. 경기 1건에 API 호출 약 1.3번
+- 봇이 한 시간마다 하루 한도의 1/16씩 모읍니다(기본 하루 3,000경기). `/전적`과 같은 키라 호출 사이에 여유를 둡니다
+- API 한도(429/403)에 걸려도 멈추지 않고 5분부터 최대 1시간까지 쉬었다가 이어 갑니다. 횟수는 `erbot meta-status`에 나옵니다
+- 저장: 참가자 1명당 필요한 칸만(실험체, 무기, 순위, MMR, 첫템·최종 장비, 증강). **닉네임과 원본 응답은 저장하지 않습니다**
+- 경기 단위 기록은 최근 2개 패치만 두고, 그 이전은 "패치 x 실험체 x 무기 x RP 구간" 요약표만 남깁니다
+- 패치 구분: 경기 시각으로 정하고, 패치 당일 정오(점검 종료 무렵)부터 새 패치로 봅니다
+- 표본은 상위 랭커에서 출발해 높은 티어에 치우칠 수 있어서 RP 구간(`min_rp`)으로 나눠 볼 수 있게 했습니다
 
 ## 배포 (Docker)
 
@@ -224,6 +246,8 @@ uv run erbot reparse             # 분류 규칙을 고친 뒤 저장된 본문�
 uv run erbot graph               # 지식그래프·임베딩 다시 만들기
 uv run erbot eval                # 검색 평가 (LLM 없음)
 uv run erbot eval --answers      # 답변까지 비교 (LLM 비용 약 수백 원)
+uv run erbot collect --games 100 # 메타 통계용 경기 수집 (하루 한도 안에서)
+uv run erbot meta-status         # 메타 수집 현황(경기 수, 용량, 최근 실행, API 한도로 쉰 횟수)
 ```
 
 테스트는 `TEST_DATABASE_URL`(기본 `postgresql://postgres:dev@127.0.0.1:55432/postgres`)의 PostgreSQL에 테스트마다 새 스키마를 만들고 끝나면 지웁니다.
