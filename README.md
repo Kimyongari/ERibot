@@ -158,7 +158,7 @@ uv run erbot bot       # 봇 실행 (6시간마다 새 패치노트 수집, 바�
 ## 배포 (Docker)
 
 ```bash
-docker compose up -d --build    # bot(512MB) + graphdb(768MB), 바깥 포트 없음
+docker compose up -d --build    # bot(1GB) + graphdb(768MB), 바깥 포트 없음
 docker compose exec bot erbot sync
 docker compose exec bot erbot stats
 ```
