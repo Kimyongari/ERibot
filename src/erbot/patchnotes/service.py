@@ -1,10 +1,10 @@
 """패치노트 수집 파이프라인: 목록 -> 본문 -> 파싱 -> 분류 -> 저장."""
 
 import logging
-import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+from erbot.common.db import Database
 from erbot.gamedata.repository import GameData
 from erbot.patchnotes.classifier import EntityDictionary, classify_block
 from erbot.patchnotes.crawler import ArticleRef, PatchNoteCrawler
@@ -34,7 +34,7 @@ class SyncReport:
         return text
 
 
-def build_dictionary(conn: sqlite3.Connection) -> EntityDictionary:
+def build_dictionary(conn: Database) -> EntityDictionary:
     return EntityDictionary.from_index(GameData(conn).name_index())
 
 
@@ -52,7 +52,7 @@ def _recent(published_at: str, days: int) -> bool:
         return True
 
 
-async def sync_patchnotes(conn: sqlite3.Connection, crawler: PatchNoteCrawler, *,
+async def sync_patchnotes(conn: Database, crawler: PatchNoteCrawler, *,
                           max_articles: int | None = None, full: bool = False) -> SyncReport:
     """새 글을 받고, 최근 글은 본문 해시로 수정 여부를 확인합니다. full=True면 모두 다시 받습니다.
 
@@ -104,7 +104,7 @@ async def sync_patchnotes(conn: sqlite3.Connection, crawler: PatchNoteCrawler, *
     return report
 
 
-def reparse_all(conn: sqlite3.Connection) -> SyncReport:
+def reparse_all(conn: Database) -> SyncReport:
     """저장된 본문으로 다시 파싱·분류합니다(게임 데이터 사전이 바뀌었을 때)."""
     repo = PatchNoteRepository(conn)
     dictionary = build_dictionary(conn)

@@ -1,4 +1,4 @@
-"""SQLite(게임 데이터 + 패치노트)에서 지식그래프의 노드, 간선, 검색 문서를 만듭니다.
+"""관계형 테이블(게임 데이터 + 패치노트)에서 지식그래프의 노드, 간선, 검색 문서를 만듭니다.
 
 노드
   Character, Skill, Weapon(무기군), Item, Effect(아이템 고유 효과), Trait(특성/증강), Patch
@@ -14,10 +14,10 @@
 import hashlib
 import json
 import re
-import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass, field
 
+from erbot.common.db import Database, Row
 from erbot.gamedata.constants import WEAPON_ENUM_KO
 from erbot.gamedata.repository import GameData
 from erbot.patchnotes.classifier import ENTITY_LABELS
@@ -135,7 +135,7 @@ def item_skill_name(entity_name: str, target: str) -> str:
     return target.split(">")[-1].strip() if ">" in target else entity_name
 
 
-def build_ontology(conn: sqlite3.Connection) -> Ontology:
+def build_ontology(conn: Database) -> Ontology:
     g = Ontology()
     gd = GameData(conn)
     _static_nodes(g, gd, conn)
@@ -144,18 +144,19 @@ def build_ontology(conn: sqlite3.Connection) -> Ontology:
     return g
 
 
-def _static_nodes(g: Ontology, gd: GameData, conn: sqlite3.Connection) -> None:
+def _static_nodes(g: Ontology, gd: GameData, conn: Database) -> None:
     for enum, ko in WEAPON_ENUM_KO.items():
         g.add("Weapon", weapon_key(enum), name=ko)
     for code, name in gd.character_names.items():
         g.add("Character", f"character:{code}", name=name, code=code)
-        row = conn.execute("SELECT weapon_codes FROM gd_character WHERE code = ?", (code,)).fetchone()
+        row = conn.execute("SELECT weapon_codes FROM gd_character WHERE code = %s", (code,)).fetchone()
         for enum in json.loads(row["weapon_codes"]) if row else []:
             g.link("USES_WEAPON", f"character:{code}", weapon_key(enum))
     for skill, owner in gd.skill_owner.items():
         key = g.add("Skill", f"skill:{owner}:{skill}", name=skill)
         g.link("HAS_SKILL", f"character:{owner}", key)
-    items = conn.execute("SELECT code, kind, grade, weapon_type, material1, material2 FROM gd_item").fetchall()
+    items = conn.execute("SELECT code, kind, grade, weapon_type, material1, material2 FROM gd_item"
+                         " ORDER BY code").fetchall()
     for r in items:
         if r["code"] not in gd.item_names:
             continue
@@ -173,14 +174,15 @@ def _static_nodes(g: Ontology, gd: GameData, conn: sqlite3.Connection) -> None:
         g.add("Trait", f"trait:{code}", name=name, code=code, group=gd.trait_group(code) or "")
 
 
-def _patch_nodes(g: Ontology, conn: sqlite3.Connection) -> None:
+def _patch_nodes(g: Ontology, conn: Database) -> None:
     order = patch_order(conn)
-    for r in conn.execute("SELECT article_id, version, title, kind, published_at FROM pn_patch"):
+    for r in conn.execute("SELECT article_id, version, title, kind, published_at FROM pn_patch"
+                          " ORDER BY article_id"):
         g.add("Patch", f"patch:{r['article_id']}", seq=order[r["article_id"]], version=r["version"] or "",
               title=r["title"], kind=r["kind"], date=r["published_at"])
 
 
-def _ensure_entity_node(g: Ontology, entity: sqlite3.Row) -> str | None:
+def _ensure_entity_node(g: Ontology, entity: dict | Row) -> str | None:
     key = entity_key(entity["type"], entity["name"], entity["code"])
     if key is None or key in g.nodes:
         return key
@@ -188,7 +190,7 @@ def _ensure_entity_node(g: Ontology, entity: sqlite3.Row) -> str | None:
     return g.add(label, key, name=entity["name"], removed=True)  # 지금 게임 데이터엔 없는(삭제된) 대상
 
 
-def _changes(g: Ontology, gd: GameData, conn: sqlite3.Connection) -> None:
+def _changes(g: Ontology, gd: GameData, conn: Database) -> None:
     order = patch_order(conn)
     patches = {r["article_id"]: r for r in conn.execute("SELECT article_id, version, published_at FROM pn_patch")}
     entities = {r["id"]: r for r in conn.execute("SELECT id, type, name, code FROM pn_entity")}
@@ -201,7 +203,7 @@ def _changes(g: Ontology, gd: GameData, conn: sqlite3.Connection) -> None:
 
     # (글, 대상 종류, 대상 이름, 모드)로 묶습니다.
     # 아이템 스킬은 줄마다 효과 이름이 다를 수 있어 줄 단위로 이름을 정합니다.
-    groups: dict[tuple[int, str, str, str], list[sqlite3.Row]] = defaultdict(list)
+    groups: dict[tuple[int, str, str, str], list[Row]] = defaultdict(list)
     group_entity: dict[tuple[int, str, str, str], dict] = {}
     group_comment_ids: dict[tuple[int, str, str, str], set[int]] = defaultdict(set)
     for r in conn.execute("SELECT * FROM pn_change ORDER BY article_id, seq"):
@@ -234,12 +236,12 @@ def _changes(g: Ontology, gd: GameData, conn: sqlite3.Connection) -> None:
         _sub_links(g, entity, rows, patch_key, edge, skills_of, item_by_name, node, directions)
 
 
-def _sub_links(g: Ontology, entity: dict | sqlite3.Row, rows: list[sqlite3.Row], patch_key: str, edge: dict,
+def _sub_links(g: Ontology, entity: dict | Row, rows: list[Row], patch_key: str, edge: dict,
                skills_of: dict[int, set[str]], item_by_name: dict[str, str], node: str | None,
                directions: dict[int, str]) -> None:
     """한 묶음 안의 줄에서 무기 스킬, 실험체 스킬, 아이템 고유 효과로 가는 연결을 더 만듭니다.
     연결마다 그 대상에 해당하는 줄만으로 상향·하향 수를 셉니다."""
-    linked: dict[str, list[sqlite3.Row]] = defaultdict(list)
+    linked: dict[str, list[Row]] = defaultdict(list)
     for r in rows:
         weapon_scope = "무기 스킬" in f"{r['category']} {r['section']}" or re.search(r"\(D\d?\)", r["target"])
         if weapon_scope:

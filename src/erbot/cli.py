@@ -1,4 +1,4 @@
-"""명령줄 진입점.
+"""명령줄 진입점. 모든 명령이 PostgreSQL(GRAPH_DB_URL)에 접속합니다. 테이블은 처음 접속할 때 만들어집니다.
 
   erbot sync [--full] [--max N]     게임 데이터 + 패치노트 수집
   erbot reparse                      저장된 패치노트 다시 분류
@@ -69,7 +69,9 @@ async def _bot(_: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="erbot", description="이터널 리턴 패치노트·전적 봇")
+    parser = argparse.ArgumentParser(
+        prog="erbot",
+        description="이터널 리턴 패치노트·전적 봇. 데이터는 PostgreSQL(GRAPH_DB_URL)에 저장합니다.")
     parser.add_argument("-v", "--verbose", action="store_true")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -96,7 +98,7 @@ def main() -> None:
     p.add_argument("--out", default="docs/EVAL_RESULTS.md", help="결과를 쓸 파일")
     p.set_defaults(func=_eval)
 
-    sub.add_parser("stats", help="저장 현황").set_defaults(func=_stats)
+    sub.add_parser("stats", help="저장 현황 (DB 연결 확인용으로도 씁니다)").set_defaults(func=_stats)
     sub.add_parser("bot", help="디스코드 봇 실행").set_defaults(func=_bot)
 
     args = parser.parse_args()

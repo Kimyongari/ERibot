@@ -1,4 +1,5 @@
-# 로컬 개발용: 그래프 DB(PostgreSQL + AGE + pgvector)만 띄우고 내 컴퓨터(127.0.0.1:5433)에서 접속합니다.
+# 로컬 개발용: DB(PostgreSQL + AGE + pgvector)만 띄우고 내 컴퓨터(127.0.0.1:5433)에서 접속합니다.
+# 게임 데이터·패치노트(erbot_data 스키마)와 지식그래프가 모두 이 DB에 들어갑니다.
 #   docker compose -f docker-compose.dev.yml up -d
 # 서버에서는 이 파일을 쓰지 않습니다. 서버의 DB는 공용 PostgreSQL(~/common)입니다.
 name: erbot-dev

@@ -1,23 +1,22 @@
 """패치노트 조회 기능. MCP 서버(server.py)와 디스코드 명령이 함께 씁니다."""
 
-import sqlite3
-
+from erbot.common.db import Database
 from erbot.gamedata.repository import GameData
 from erbot.patchnotes import views
 from erbot.patchnotes.classifier import ENTITY_LABELS
 from erbot.patchnotes.repository import PatchNoteRepository
 
 
-def _skill_owner_names(conn: sqlite3.Connection) -> dict[str, str]:
+def _skill_owner_names(conn: Database) -> dict[str, str]:
     gd = GameData(conn)
     return {skill: gd.character_name(code) for skill, code in gd.skill_owner.items()}
 
 
-def list_patches(conn: sqlite3.Connection, limit: int = 10, include_hotfix: bool = True) -> str:
+def list_patches(conn: Database, limit: int = 10, include_hotfix: bool = True) -> str:
     return views.render_patch_list(PatchNoteRepository(conn).latest_patches(min(limit, 40), include_hotfix))
 
 
-def patch_notes(conn: sqlite3.Connection, version: str = "latest", entity_type: str | None = None,
+def patch_notes(conn: Database, version: str = "latest", entity_type: str | None = None,
                 max_lines: int = 120) -> str:
     repo = PatchNoteRepository(conn)
     articles = repo.articles_for(version)
@@ -27,7 +26,7 @@ def patch_notes(conn: sqlite3.Connection, version: str = "latest", entity_type: 
     return views.render_patch(articles, changes, comments, max(20, min(max_lines, 300)))
 
 
-def change_history(conn: sqlite3.Connection, name: str, entity_type: str | None = None,
+def change_history(conn: Database, name: str, entity_type: str | None = None,
                    limit_patches: int = 6, version: str | None = None) -> str:
     repo = PatchNoteRepository(conn)
     resolution = repo.resolve(name, entity_type, _skill_owner_names(conn))
@@ -38,13 +37,13 @@ def change_history(conn: sqlite3.Connection, name: str, entity_type: str | None 
     return views.render_history(entity, history, repo.entity_patch_count(entity["id"]), resolution.skill)
 
 
-def search_changes(conn: sqlite3.Connection, keyword: str, entity_type: str | None = None,
+def search_changes(conn: Database, keyword: str, entity_type: str | None = None,
                    version: str | None = None, limit: int = 30) -> str:
     rows = PatchNoteRepository(conn).search(keyword, entity_type, version, max(1, min(limit, 60)))
     return views.render_search(keyword, rows)
 
 
-def find_entities(conn: sqlite3.Connection, query: str, entity_type: str | None = None) -> str:
+def find_entities(conn: Database, query: str, entity_type: str | None = None) -> str:
     resolution = PatchNoteRepository(conn).resolve(query, entity_type, _skill_owner_names(conn))
     if resolution.entity is None:
         return views.render_candidates(query, resolution.candidates)
@@ -53,7 +52,7 @@ def find_entities(conn: sqlite3.Connection, query: str, entity_type: str | None 
     return f"찾음: {e['name']} ({ENTITY_LABELS.get(e['type'], e['type'])}, 변경 {e['changes']}줄{extra})"
 
 
-def character_info(conn: sqlite3.Connection, name: str) -> str:
+def character_info(conn: Database, name: str) -> str:
     gd = GameData(conn)
     code = next((c for c, n in gd.character_names.items() if n == name.strip()), None)
     if code is None:

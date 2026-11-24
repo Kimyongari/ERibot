@@ -6,9 +6,9 @@
 """
 
 import re
-import sqlite3
 from dataclasses import dataclass
 
+from erbot.common.db import Database
 from erbot.patchnotes.classifier import MODE_KEYWORDS
 
 _NUM_RE = re.compile(r"[-+]?\d+(?:\.\d+)?")
@@ -85,18 +85,18 @@ def parse_fact(text: str) -> ParsedFact | None:
     return ParsedFact(attribute, before, after, direction_of(attribute, before, after))
 
 
-def patch_order(conn: sqlite3.Connection) -> dict[int, int]:
+def patch_order(conn: Database) -> dict[int, int]:
     """article_id -> 게시 순번(1부터)."""
     rows = conn.execute("SELECT article_id FROM pn_patch ORDER BY published_at, article_id").fetchall()
     return {r["article_id"]: i for i, r in enumerate(rows, 1)}
 
 
-def build_facts(conn: sqlite3.Connection) -> int:
+def build_facts(conn: Database) -> int:
     """pn_fact를 전부 다시 만듭니다(수만 줄, 1초 안팎)."""
     order = patch_order(conn)
     rows = conn.execute(
         "SELECT id, article_id, entity_id, category, section, target, text FROM pn_change"
-        " WHERE text LIKE '%→%'").fetchall()
+        " WHERE text LIKE %s ORDER BY id", ("%→%",)).fetchall()
     facts: list[dict] = []
     for r in rows:
         parsed = parse_fact(r["text"])
@@ -111,13 +111,13 @@ def build_facts(conn: sqlite3.Connection) -> int:
             "direction": parsed.direction, "valid_to_seq": None, "reverted": 0,
         })
     _link_timelines(facts)
-    with conn:
+    with conn.transaction():
         conn.execute("DELETE FROM pn_fact")
         conn.executemany(
             "INSERT INTO pn_fact(change_id, entity_id, article_id, patch_seq, mode, target, attribute, fact_key,"
-            " before, after, direction, valid_to_seq, reverted) VALUES (:change_id, :entity_id, :article_id,"
-            " :patch_seq, :mode, :target, :attribute, :fact_key, :before, :after, :direction, :valid_to_seq,"
-            " :reverted)", facts)
+            " before, after, direction, valid_to_seq, reverted) VALUES (%(change_id)s, %(entity_id)s,"
+            " %(article_id)s, %(patch_seq)s, %(mode)s, %(target)s, %(attribute)s, %(fact_key)s, %(before)s,"
+            " %(after)s, %(direction)s, %(valid_to_seq)s, %(reverted)s)", facts)
     return len(facts)
 
 

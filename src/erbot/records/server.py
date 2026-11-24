@@ -25,7 +25,7 @@ mcp = MCPServer(
 def _service() -> RecordsService:
     settings = get_settings()
     api = ErApiClient(require(settings.er_api_key, "ER_API_KEY"), FileRateLimiter(settings.rate_limit_file))
-    return RecordsService(api, connect(settings.db_path))
+    return RecordsService(api, connect(settings.graph_db_url))
 
 
 @mcp.tool()

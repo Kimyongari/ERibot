@@ -5,9 +5,9 @@ pn_fact(facts.py)의 유효 구간으로 답합니다. 버전을 안 주면 저�
 """
 
 import re
-import sqlite3
 from dataclasses import dataclass
 
+from erbot.common.db import Database, Row
 from erbot.patchnotes import views
 from erbot.patchnotes.classifier import ENTITY_LABELS
 from erbot.patchnotes.facts import norm_key
@@ -33,17 +33,17 @@ class PatchPoint:
         return f"📌 기준: {self.version} 패치 ({self.published_at}{', 저장된 최신' if self.latest else ''})"
 
 
-def _patch_rows(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+def _patch_rows(conn: Database) -> list[Row]:
     return conn.execute(
         "SELECT article_id, version, published_at FROM pn_patch ORDER BY published_at, article_id").fetchall()
 
 
-def patch_labels(conn: sqlite3.Connection) -> dict[int, tuple[str, str]]:
+def patch_labels(conn: Database) -> dict[int, tuple[str, str]]:
     """patch_seq -> (버전, 게시일)."""
     return {i: (r["version"] or "공지", r["published_at"]) for i, r in enumerate(_patch_rows(conn), 1)}
 
 
-def resolve_point(conn: sqlite3.Connection, version: str | None) -> PatchPoint | None:
+def resolve_point(conn: Database, version: str | None) -> PatchPoint | None:
     """버전 문자열 -> 그 버전이 적용된 뒤의 시점. 없거나 'latest'면 최신."""
     rows = _patch_rows(conn)
     if not rows:
@@ -61,15 +61,16 @@ def resolve_point(conn: sqlite3.Connection, version: str | None) -> PatchPoint |
     return PatchPoint(seq, r["version"], r["published_at"], seq >= last_versioned)
 
 
-def _nearby_versions(conn: sqlite3.Connection, version: str) -> str:
+def _nearby_versions(conn: Database, version: str) -> str:
     head = version.split(".")[0]
     rows = conn.execute(
-        "SELECT DISTINCT version FROM pn_patch WHERE version LIKE ? ORDER BY published_at DESC LIMIT 12",
+        "SELECT version FROM pn_patch WHERE version LIKE %s GROUP BY version"
+        " ORDER BY MAX(published_at) DESC, version LIMIT 12",
         (f"{head}.%",)).fetchall()
     return ", ".join(r["version"] for r in rows) or "없음"
 
 
-def _matches(fact: sqlite3.Row, tokens: list[str]) -> bool:
+def _matches(fact: Row, tokens: list[str]) -> bool:
     haystack = norm_key(f"{fact['target']} {fact['attribute']}")
     for token in tokens:
         if _SLOT_RE.match(token):
@@ -80,16 +81,17 @@ def _matches(fact: sqlite3.Row, tokens: list[str]) -> bool:
     return True
 
 
-def _entity_facts(conn: sqlite3.Connection, name: str, attribute: str | None, mode: str
-                  ) -> tuple[sqlite3.Row | None, list[sqlite3.Row], str | None]:
+def _entity_facts(conn: Database, name: str, attribute: str | None, mode: str
+                  ) -> tuple[Row | None, list[Row], str | None]:
     repo = PatchNoteRepository(conn)
     resolution = repo.resolve(name, None, _skill_owner_names(conn))
     if resolution.entity is None:
         return None, [], views.render_candidates(name, resolution.candidates)
     entity = resolution.entity
+    # fact_key는 한글이 섞인 키라서, DB의 정렬 규칙(collation)과 상관없이 바이트 순서("C")로 고정합니다
     rows = conn.execute(
         "SELECT f.*, p.version, p.published_at FROM pn_fact f JOIN pn_patch p ON p.article_id = f.article_id"
-        " WHERE f.entity_id = ? AND f.mode = ? ORDER BY f.fact_key, f.patch_seq, f.change_id",
+        ' WHERE f.entity_id = %s AND f.mode = %s ORDER BY f.fact_key COLLATE "C", f.patch_seq, f.change_id',
         (entity["id"], mode)).fetchall()
     tokens = [t for t in (attribute or "").split() if t]
     if resolution.skill:
@@ -99,24 +101,24 @@ def _entity_facts(conn: sqlite3.Connection, name: str, attribute: str | None, mo
     return entity, rows, None
 
 
-def _chains(rows: list[sqlite3.Row]) -> dict[str, list[sqlite3.Row]]:
-    chains: dict[str, list[sqlite3.Row]] = {}
+def _chains(rows: list[Row]) -> dict[str, list[Row]]:
+    chains: dict[str, list[Row]] = {}
     for r in rows:
         chains.setdefault(r["fact_key"], []).append(r)
     return chains
 
 
-def _title(chain: list[sqlite3.Row]) -> str:
+def _title(chain: list[Row]) -> str:
     last = chain[-1]
     target = f"[{last['target']}] " if last["target"] else ""
     return f"{target}{last['attribute']}"
 
 
-def _when(r: sqlite3.Row) -> str:
+def _when(r: Row) -> str:
     return f"{r['version'] or '공지'}({r['published_at']})"
 
 
-def value_at(conn: sqlite3.Connection, name: str, attribute: str | None = None, version: str | None = None,
+def value_at(conn: Database, name: str, attribute: str | None = None, version: str | None = None,
              mode: str = "", limit: int = 25) -> str:
     point = resolve_point(conn, version)
     if point is None:
@@ -147,7 +149,7 @@ def value_at(conn: sqlite3.Connection, name: str, attribute: str | None = None, 
     return "\n".join(out)
 
 
-def value_timeline(conn: sqlite3.Connection, name: str, attribute: str | None = None, mode: str = "",
+def value_timeline(conn: Database, name: str, attribute: str | None = None, mode: str = "",
                    limit: int = 12) -> str:
     point = resolve_point(conn, None)
     entity, rows, problem = _entity_facts(conn, name, attribute, mode)
@@ -171,7 +173,7 @@ def value_timeline(conn: sqlite3.Connection, name: str, attribute: str | None = 
     return "\n".join(out)
 
 
-def reverted_changes(conn: sqlite3.Connection, since_version: str | None = None, entity_type: str | None = None,
+def reverted_changes(conn: Database, since_version: str | None = None, entity_type: str | None = None,
                      limit: int = 25) -> str:
     start = resolve_point(conn, since_version) if since_version else None
     if since_version and start is None:
@@ -179,14 +181,14 @@ def reverted_changes(conn: sqlite3.Connection, since_version: str | None = None,
     params: list = [start.seq if start else 0]
     extra = ""
     if entity_type:
-        extra = " AND e.type = ?"
+        extra = " AND e.type = %s"
         params.append(entity_type)
     params.append(limit)
     rows = conn.execute(
         "SELECT f.*, e.name, e.type, p.version, p.published_at FROM pn_fact f JOIN pn_entity e ON e.id = f.entity_id"
         " JOIN pn_patch p ON p.article_id = f.article_id"
-        f" WHERE f.reverted = 1 AND f.mode = '' AND f.patch_seq >= ?{extra}"
-        " ORDER BY f.patch_seq DESC LIMIT ?", params).fetchall()
+        f" WHERE f.reverted = 1 AND f.mode = '' AND f.patch_seq >= %s{extra}"
+        " ORDER BY f.patch_seq DESC, f.change_id LIMIT %s", params).fetchall()
     point = resolve_point(conn, None)
     if not rows:
         return f"되돌린 조정을 찾지 못했습니다.\n{point.footer() if point else ''}"

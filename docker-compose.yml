@@ -1,4 +1,5 @@
 # OCI 서버용. 봇만 띄웁니다. DB는 서버의 공용 PostgreSQL(~/common, app-in-toss 저장소의 common/)을 씁니다.
+# 게임 데이터·패치노트(erbot_data 스키마)와 지식그래프가 모두 공용 DB의 erbot 데이터베이스에 있습니다.
 # 바깥으로 포트를 열지 않습니다. 봇은 디스코드·API로 나가는 연결과, common 네트워크의 `postgres:5432`만 씁니다.
 #
 # 값은 세 곳에서 읽습니다. 뒤에 있는 파일이 앞의 값을 덮어씁니다.
@@ -16,7 +17,7 @@ services:
       - ../common/env/db-erbot.env
       - .env
     volumes:
-      - erbot_data:/data
+      - erbot_data:/data   # ER API 요청 간격 기록 파일만 둡니다 (DB 아님)
     networks: [default, common]
     mem_limit: 1g        # 봇 + MCP 서버 3개(하위 프로세스) + 그래프 재구성
     cpus: 0.5

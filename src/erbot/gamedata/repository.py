@@ -1,26 +1,27 @@
 """게임 데이터 조회: 코드 <-> 한국어 이름."""
 
 import json
-import sqlite3
 from functools import cached_property
 
+from erbot.common.db import Database, Row
 from erbot.gamedata.constants import MASTERY_KO, TRAIT_GROUP_KO, WEAPON_ENUM_KO
 
 
 class GameData:
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: Database) -> None:
         self.conn = conn
 
     def _names(self, prefix: str) -> dict[int, str]:
         rows = self.conn.execute(
-            "SELECT key, value FROM gd_l10n WHERE key LIKE ? || '%'", (prefix,)
+            "SELECT key, value FROM gd_l10n WHERE key LIKE %s", (prefix + "%",)
         ).fetchall()
         out = {}
         for r in rows:
             tail = r["key"][len(prefix):]
             if tail.isdigit() and r["value"].strip():
                 out[int(tail)] = r["value"].strip()
-        return out
+        # 코드순으로 고정합니다. 같은 이름이 여럿일 때 어느 코드를 고를지가 DB가 돌려주는 순서에 좌우되지 않게 합니다.
+        return dict(sorted(out.items()))
 
     # --- 코드 -> 이름 ----------------------------------------------------
     @cached_property
@@ -67,13 +68,13 @@ class GameData:
         return MASTERY_KO.get(mastery_code or -1, "-")
 
     def character_weapons(self, code: int) -> list[str]:
-        row = self.conn.execute("SELECT weapon_codes FROM gd_character WHERE code = ?", (code,)).fetchone()
+        row = self.conn.execute("SELECT weapon_codes FROM gd_character WHERE code = %s", (code,)).fetchone()
         if not row:
             return []
         return [WEAPON_ENUM_KO.get(w, w) for w in json.loads(row["weapon_codes"])]
 
     def trait_group(self, code: int) -> str | None:
-        row = self.conn.execute("SELECT trait_group FROM gd_trait WHERE code = ?", (code,)).fetchone()
+        row = self.conn.execute("SELECT trait_group FROM gd_trait WHERE code = %s", (code,)).fetchone()
         return TRAIT_GROUP_KO.get(row["trait_group"], row["trait_group"]) if row else None
 
     # --- 이름 -> 코드 (패치노트 분류용) -----------------------------------
@@ -92,7 +93,7 @@ class GameData:
         }
 
     # --- 시즌 ------------------------------------------------------------
-    def current_season(self) -> sqlite3.Row | None:
+    def current_season(self) -> Row | None:
         return self.conn.execute(
             "SELECT * FROM gd_season WHERE is_current = 1 ORDER BY season_id DESC LIMIT 1"
         ).fetchone()

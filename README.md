@@ -38,7 +38,7 @@ src/erbot/
 ├── config.py              환경변수
 ├── app.py                 구성 요소 조립 (CLI와 봇이 공유)
 ├── cli.py                 erbot sync / ask / history / graph / eval / stats / bot
-├── common/                공통: SQLite 스키마, ER Open API 클라이언트, 프로세스 간 요청 간격 제한
+├── common/                공통: PostgreSQL 연결과 테이블(db.py), ER Open API 클라이언트, 프로세스 간 요청 간격 제한
 ├── gamedata/              ER API 데이터 테이블 + 한국어 이름 사전 (실험체·아이템·특성·스킬)
 ├── patchnotes/            패치노트 기능
 │   ├── crawler.py           공식 사이트 목록 JSON + 본문 HTML 수집
@@ -53,7 +53,7 @@ src/erbot/
 │   ├── service.py, views.py
 │   └── server.py            MCP 서버 (도구 2개)
 ├── graph/                 GraphRAG 기능
-│   ├── ontology.py          SQLite → 노드·간선·검색 문서 (실험체-스킬-무기군-아이템-재료-고유 효과-특성-패치)
+│   ├── ontology.py          관계형 테이블 → 노드·간선·검색 문서 (실험체-스킬-무기군-아이템-재료-고유 효과-특성-패치)
 │   ├── store.py             PostgreSQL 연결: Apache AGE(Cypher) + pgvector
 │   ├── loader.py            그래프 적재(라벨 테이블에 SQL로 대량 적재) + 임베딩(내용 해시 캐시)
 │   ├── embeddings.py        OpenRouter 임베딩 (baai/bge-m3, 1024차원)
@@ -75,6 +75,20 @@ src/erbot/
                        → McpHub → patchnotes / records / graph MCP 서버 (stdio 하위 프로세스)
                        → 결과를 LLM에 돌려줌 → ... → 최종 답변 (+ 📌 기준 버전)
 ```
+
+### 저장소
+
+데이터는 모두 PostgreSQL 데이터베이스 하나(`erbot`)에 있습니다. SQLite 파일은 쓰지 않습니다.
+
+| 스키마 | 내용 | 코드 |
+|---|---|---|
+| `erbot_data` | 게임 데이터(`gd_*`)와 패치노트(`pn_*`) 테이블 | `common/db.py` |
+| `public` | 검색 문서와 임베딩(`change_doc`, `embedding_cache`, `graph_meta`) | `graph/store.py` |
+| `erbot` | Apache AGE 그래프(노드·간선 라벨 테이블). 그래프를 다시 만들 때 통째로 지우고 새로 만듭니다 | `graph/loader.py` |
+
+- 이 데이터베이스는 기본 `search_path`의 맨 앞이 `ag_catalog`라서(`docker/graphdb/init.sql`), 관계형 연결은 접속할 때 `search_path`를 `erbot_data` 하나로 고정합니다. 테이블은 처음 접속할 때 만들어집니다.
+- 봇 본체와 MCP 서버 3개는 서로 다른 프로세스이고, 각자 DB에 따로 접속합니다. 주소는 모두 `GRAPH_DB_URL`(로컬은 `GRAPH_DB_PASSWORD`) 하나입니다.
+- `ERBOT_DATA_DIR`(기본 `data/`)에는 DB가 아닌 파일만 남습니다(ER API 요청 간격을 프로세스끼리 맞추는 `.er_api_last_call`).
 
 ### 지식그래프
 
@@ -127,13 +141,14 @@ RETURN DISTINCT i.name, x.name, c.doc, c.buff, c.nerf, c.mode
 ```bash
 cp .env.example .env   # DISCORD_TOKEN, CLAUDE_API_KEY, OPENROUTER_KEY(임베딩), ER_API_KEY, GRAPH_DB_PASSWORD
 uv sync
-docker compose -f docker-compose.dev.yml up -d   # 로컬 그래프 DB (127.0.0.1:5433)
+docker compose -f docker-compose.dev.yml up -d   # 로컬 DB: PostgreSQL + AGE + pgvector (127.0.0.1:5433)
 uv run erbot sync      # 게임 데이터 + 패치노트 수집 + 시점 사실 + 그래프·임베딩 (처음 한 번 약 15분)
 uv run erbot ask "이번 패치 요약해 줘"   # 디스코드 없이 시험
 uv run erbot bot       # 봇 실행 (6시간마다 새 패치노트 수집, 바뀌면 그래프도 다시 만듦)
 ```
 
-그래프 DB가 없어도 패치노트·시점 질문·전적은 동작하고, graph 도구만 "준비되지 않음"을 돌려줍니다.
+PostgreSQL이 꼭 있어야 합니다. 패치노트·게임 데이터와 지식그래프가 모두 이 DB에 들어 있어서, DB에 붙지 못하면 명령이 바로 멈춥니다.
+`uv run erbot stats`로 연결을 확인할 수 있습니다(테이블이 없으면 이때 만들어집니다).
 
 디스코드 개발자 포털 설정
 1. Bot 탭에서 토큰 발급, **Message Content Intent** 켜기 (멘션 대화용)
@@ -166,6 +181,7 @@ docker compose exec bot erbot sync
 docker compose exec bot erbot stats
 ```
 
+- 관계형 데이터(`erbot_data` 스키마)와 지식그래프가 공용 DB의 `erbot` 데이터베이스 하나에 들어갑니다. 봇 컨테이너의 `/data` 볼륨에는 요청 간격 기록 파일만 남습니다.
 - `CLAUDE_API_KEY`는 `~/common/env/llm.env`, DB 주소(`GRAPH_DB_URL`)는 `~/common/env/db-erbot.env`에서 읽습니다. 이 저장소의 `.env`에는 봇만 쓰는 값(`DISCORD_TOKEN`, `ER_API_KEY`, `OPENROUTER_KEY`)만 둡니다.
 - 공용 DB 이미지는 `apache/age:release_PG16_1.6.0`(amd64·arm64)에 pgvector를 더한 것입니다. 로컬 개발용 DB는 같은 이미지를 `docker/graphdb/`에서 빌드합니다(`docker-compose.dev.yml`).
 
@@ -201,7 +217,7 @@ docker compose exec bot erbot stats
 ## 개발
 
 ```bash
-uv run pytest
+uv run pytest                    # 테스트용 PostgreSQL이 필요합니다 (아래)
 uv run ruff check src tests
 uv run erbot history 미르카      # LLM 없이 조회 결과 확인
 uv run erbot reparse             # 분류 규칙을 고친 뒤 저장된 본문으로 다시 분류
@@ -209,3 +225,7 @@ uv run erbot graph               # 지식그래프·임베딩 다시 만들기
 uv run erbot eval                # 검색 평가 (LLM 없음)
 uv run erbot eval --answers      # 답변까지 비교 (LLM 비용 약 수백 원)
 ```
+
+테스트는 `TEST_DATABASE_URL`(기본 `postgresql://postgres:dev@127.0.0.1:55432/postgres`)의 PostgreSQL에 테스트마다 새 스키마를 만들고 끝나면 지웁니다.
+AGE·pgvector가 없는 보통 PostgreSQL 16이면 됩니다. 연결하지 못하면 DB를 쓰는 테스트는 건너뜁니다.
+그래프 질의 테스트 하나만 `GRAPH_DB_URL`의 DB(AGE)를 쓰고, 없으면 건너뜁니다.

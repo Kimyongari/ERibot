@@ -7,10 +7,11 @@
 """
 
 import re
-import sqlite3
+import string
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
+from erbot.common.db import Database
 from erbot.gamedata.constants import WEAPON_ENUM_KO
 from erbot.gamedata.repository import GameData
 from erbot.graph.embeddings import Embedder
@@ -47,7 +48,7 @@ class Scope:
         return f"📌 기준: {self.label}"
 
 
-def resolve_scope(conn: sqlite3.Connection, version: str | None) -> Scope | None:
+def resolve_scope(conn: Database, version: str | None) -> Scope | None:
     """'latest'(기본)나 '13.0' -> 그 버전과 딸린 핫픽스(13.0a, 13.0b) 글 전부."""
     v = (version or "").strip().lower().removesuffix("패치").strip()
     if v in ("", "latest", "최신", "이번", "현재"):
@@ -57,11 +58,12 @@ def resolve_scope(conn: sqlite3.Connection, version: str | None) -> Scope | None
             return None
         v = row["version"]
     base = m.group(0) if (m := re.match(r"\d+\.\d+(?:\.\d+)?", v)) else v
-    rows = conn.execute("SELECT article_id, version, published_at FROM pn_patch WHERE version = ? OR version GLOB ?"
-                        " ORDER BY published_at, article_id", (base, f"{base}[a-z]")).fetchall()
+    versions = [base, *(base + letter for letter in string.ascii_lowercase)]   # 13.0, 13.0a ~ 13.0z
+    rows = conn.execute("SELECT article_id, version, published_at FROM pn_patch WHERE version = ANY(%s)"
+                        " ORDER BY published_at, article_id", (versions,)).fetchall()
     if not rows:
-        rows = conn.execute("SELECT article_id, version, published_at FROM pn_patch WHERE version = ?",
-                            (v,)).fetchall()
+        rows = conn.execute("SELECT article_id, version, published_at FROM pn_patch WHERE version = %s"
+                            " ORDER BY article_id", (v,)).fetchall()
     if not rows:
         return None
     order = patch_order(conn)
@@ -72,14 +74,14 @@ def resolve_scope(conn: sqlite3.Connection, version: str | None) -> Scope | None
     return Scope([r["article_id"] for r in rows], label, min(seqs), max(seqs))
 
 
-def since_seq(conn: sqlite3.Connection, version: str | None) -> int | None:
+def since_seq(conn: Database, version: str | None) -> int | None:
     scope = resolve_scope(conn, version) if version else None
     return scope.seq_min if scope else None
 
 
 # --- 이름 -> 그래프 노드 ----------------------------------------------------
 class NodeResolver:
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: Database) -> None:
         self.conn = conn
         gd = GameData(conn)
         self.characters = {n: f"character:{c}" for c, n in gd.character_names.items()}
@@ -176,7 +178,7 @@ def rank_hits(hits: list[Hit], usage: dict[str, Counter], games: int) -> list[Ra
 
 
 class GraphService:
-    def __init__(self, conn: sqlite3.Connection, queries: GraphQueries, embedder: Embedder | None) -> None:
+    def __init__(self, conn: Database, queries: GraphQueries, embedder: Embedder | None) -> None:
         self.conn = conn
         self.q = queries
         self.embedder = embedder

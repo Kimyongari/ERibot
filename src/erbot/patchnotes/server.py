@@ -4,13 +4,12 @@
 에이전트(erbot.agent)가 이 서버의 도구를 골라 부릅니다. Claude Desktop 같은 다른 MCP 클라이언트에도 붙일 수 있습니다.
 """
 
-import sqlite3
 from functools import cache
 from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 
-from erbot.common.db import connect
+from erbot.common.db import Database, connect
 from erbot.config import get_settings
 from erbot.patchnotes import queries, temporal
 
@@ -26,8 +25,8 @@ mcp = MCPServer(
 
 
 @cache
-def _conn() -> sqlite3.Connection:
-    return connect(get_settings().db_path)
+def _conn() -> Database:
+    return connect(get_settings().graph_db_url)
 
 
 @mcp.tool()

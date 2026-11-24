@@ -5,7 +5,6 @@ CLI와 디스코드 봇이 같은 조립 코드를 씁니다.
 
 import asyncio
 import logging
-import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
@@ -13,7 +12,7 @@ from dataclasses import dataclass
 from erbot.agent.agent import Agent
 from erbot.agent.llm import make_client
 from erbot.agent.mcp_hub import McpHub
-from erbot.common.db import connect
+from erbot.common.db import Database, DatabaseUnavailable, connect
 from erbot.common.er_api import ErApiClient
 from erbot.common.ratelimit import FileRateLimiter
 from erbot.config import Settings, get_settings, require
@@ -28,7 +27,7 @@ from erbot.records.service import RecordsService
 log = logging.getLogger(__name__)
 
 
-def latest_patch_label(conn: sqlite3.Connection) -> str | None:
+def latest_patch_label(conn: Database) -> str | None:
     row = conn.execute("SELECT version, published_at FROM pn_patch WHERE version IS NOT NULL"
                        " ORDER BY published_at DESC, article_id DESC LIMIT 1").fetchone()
     return f"{row['version']} 패치 ({row['published_at']}, 저장된 최신)" if row else None
@@ -37,7 +36,7 @@ def latest_patch_label(conn: sqlite3.Connection) -> str | None:
 @dataclass
 class App:
     settings: Settings
-    conn: sqlite3.Connection
+    conn: Database
     api: ErApiClient | None
     records: RecordsService | None
     agent: Agent | None
@@ -64,10 +63,8 @@ class App:
         return " / ".join(notes)
 
     async def rebuild_graph(self, *, force: bool = False) -> str:
-        """패치노트가 바뀌었으면 지식그래프와 임베딩을 다시 만듭니다. 그래프 DB가 없으면 건너뜁니다.
+        """패치노트가 바뀌었으면 지식그래프와 임베딩을 다시 만듭니다. DB에 붙지 못하면 건너뜁니다.
         DB 작업이 수십 초 걸려 디스코드 연결(heartbeat)이 막히지 않도록 별도 스레드에서 돌립니다."""
-        if not self.settings.graph_db_url:
-            return "그래프: 설정 없음(건너뜀)"
 
         def work() -> str:
             store = GraphStore(self.settings.graph_db_url)
@@ -89,7 +86,12 @@ class App:
 @asynccontextmanager
 async def open_app(*, with_agent: bool = True) -> AsyncIterator[App]:
     settings = get_settings()
-    conn = connect(settings.db_path)
+    try:
+        conn = connect(settings.graph_db_url)
+    except DatabaseUnavailable as exc:
+        reason = f"\n{str(exc.__cause__).strip()}" if exc.__cause__ else ""
+        raise SystemExit(f"{exc}\nPostgreSQL이 떠 있는지, .env의 GRAPH_DB_URL(로컬은 GRAPH_DB_PASSWORD)이 맞는지"
+                         f" 확인하세요.{reason}") from exc
     async with AsyncExitStack() as stack:
         api = None
         if settings.er_api_key:

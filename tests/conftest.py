@@ -1,11 +1,15 @@
+import os
+import uuid
 from pathlib import Path
 
 import pytest
 
-from erbot.common.db import connect
+from erbot.common.db import DatabaseUnavailable, connect
 from erbot.patchnotes.classifier import EntityDictionary
 
 FIXTURES = Path(__file__).parent / "fixtures"
+# 테스트용 PostgreSQL. AGE·pgvector가 없는 보통 PostgreSQL이면 됩니다(그래프 테스트는 GRAPH_DB_URL을 따로 씁니다).
+DEFAULT_TEST_DATABASE_URL = "postgresql://postgres:dev@127.0.0.1:55432/postgres"
 
 
 @pytest.fixture
@@ -24,7 +28,13 @@ def dictionary() -> EntityDictionary:
 
 
 @pytest.fixture
-def conn(tmp_path):
-    connection = connect(tmp_path / "test.sqlite3")
-    yield connection
-    connection.close()
+def conn():
+    """테스트마다 새 스키마에 빈 테이블을 만들고, 끝나면 스키마를 통째로 지웁니다."""
+    schema = f"test_{uuid.uuid4().hex[:12]}"
+    try:
+        db = connect(os.getenv("TEST_DATABASE_URL") or DEFAULT_TEST_DATABASE_URL, schema=schema)
+    except DatabaseUnavailable as exc:
+        pytest.skip(f"테스트용 PostgreSQL에 연결할 수 없음(TEST_DATABASE_URL 확인): {exc}")
+    yield db
+    db.execute(f'DROP SCHEMA "{schema}" CASCADE')
+    db.close()

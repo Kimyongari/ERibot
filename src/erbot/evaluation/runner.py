@@ -11,11 +11,11 @@
 import asyncio
 import json
 import re
-import sqlite3
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from erbot.common.db import Database
 from erbot.config import PROJECT_ROOT, get_settings
 from erbot.gamedata.repository import GameData
 from erbot.graph.embeddings import Embedder
@@ -37,11 +37,11 @@ def _squash(text: str) -> str:
 
 
 # --- 정답 계산(그래프와 독립) -------------------------------------------------
-def _item_code(conn: sqlite3.Connection, name: str) -> int | None:
+def _item_code(conn: Database, name: str) -> int | None:
     return next((c for c, n in GameData(conn).item_names.items() if n == name), None)
 
 
-def _chars_for_weapons(conn: sqlite3.Connection, weapons: set[str]) -> set[str]:
+def _chars_for_weapons(conn: Database, weapons: set[str]) -> set[str]:
     gd = GameData(conn)
     out = set()
     for r in conn.execute("SELECT code, weapon_codes FROM gd_character"):
@@ -50,7 +50,7 @@ def _chars_for_weapons(conn: sqlite3.Connection, weapons: set[str]) -> set[str]:
     return out
 
 
-def truth_characters(conn: sqlite3.Connection, item: dict) -> set[str]:
+def truth_characters(conn: Database, item: dict) -> set[str]:
     from erbot.gamedata.constants import WEAPON_ENUM_KO
 
     kind = item["kind"]
@@ -58,13 +58,13 @@ def truth_characters(conn: sqlite3.Connection, item: dict) -> set[str]:
         enum = next(e for e, ko in WEAPON_ENUM_KO.items() if ko == item["target"])
         return _chars_for_weapons(conn, {enum})
     if kind == "item":
-        row = conn.execute("SELECT weapon_type FROM gd_item WHERE code = ?",
+        row = conn.execute("SELECT weapon_type FROM gd_item WHERE code = %s",
                            (_item_code(conn, item["target"]),)).fetchone()
         return _chars_for_weapons(conn, {row["weapon_type"]}) if row and row["weapon_type"] else set()
     if kind == "material":
         rows = conn.execute(
             "WITH RECURSIVE up(code, depth) AS ("
-            " SELECT ?, 0 UNION SELECT i.code, up.depth + 1 FROM gd_item i JOIN up"
+            " SELECT %s::integer, 0 UNION SELECT i.code, up.depth + 1 FROM gd_item i JOIN up"
             " ON i.material1 = up.code OR i.material2 = up.code WHERE up.depth < 3)"
             " SELECT DISTINCT i.weapon_type FROM up JOIN gd_item i ON i.code = up.code"
             f" WHERE up.depth > 0 AND i.kind = 'ItemWeapon' AND i.grade IN {COMPLETED}",
@@ -74,12 +74,12 @@ def truth_characters(conn: sqlite3.Connection, item: dict) -> set[str]:
         rows = conn.execute(
             "SELECT DISTINCT i.weapon_type FROM pn_change c JOIN pn_entity e ON e.id = c.entity_id"
             " JOIN pn_patch p ON p.article_id = c.article_id JOIN gd_item i ON i.code = e.code"
-            " WHERE e.type = 'item' AND i.kind = 'ItemWeapon' AND p.version = ?", (item["version"],)).fetchall()
+            " WHERE e.type = 'item' AND i.kind = 'ItemWeapon' AND p.version = %s", (item["version"],)).fetchall()
         return _chars_for_weapons(conn, {r["weapon_type"] for r in rows if r["weapon_type"]})
     raise ValueError(kind)
 
 
-def mentioned_characters(conn: sqlite3.Connection, text: str) -> set[str]:
+def mentioned_characters(conn: Database, text: str) -> set[str]:
     return {n for n in GameData(conn).character_names.values() if len(n) >= 2 and n in text}
 
 
@@ -127,7 +127,7 @@ def eval_semantic(svc: GraphService, items: list[dict]) -> tuple[Table, Table]:
     return summary, detail
 
 
-def eval_multihop(svc: GraphService, conn: sqlite3.Connection, items: list[dict]) -> tuple[Table, Table]:
+def eval_multihop(svc: GraphService, conn: Database, items: list[dict]) -> tuple[Table, Table]:
     methods = ["keyword", "vector", "hybrid", "graph"]
     totals = {m: {"recall": 0.0, "precision": 0.0} for m in methods}
     detail = Table("파급 효과 문항별 재현율 (정답 실험체 중 결과에 나온 비율)", ["문항", "정답 수", *methods])
@@ -173,7 +173,7 @@ async def _ask(agent, question: str) -> tuple[str, int, int, float]:
     return ans.text, len(ans.tools_used), ans.prompt_tokens + ans.completion_tokens, time.monotonic() - started
 
 
-def _judge(conn: sqlite3.Connection, group: str, item: dict, text: str) -> tuple[bool, float]:
+def _judge(conn: Database, group: str, item: dict, text: str) -> tuple[bool, float]:
     if group == "temporal":
         ok = all(_squash(e) in _squash(text) for e in item["expect"])
         return ok, float(ok)
@@ -185,7 +185,7 @@ def _judge(conn: sqlite3.Connection, group: str, item: dict, text: str) -> tuple
     return recall >= 0.8, recall
 
 
-async def eval_answers(conn: sqlite3.Connection, golden: dict) -> tuple[Table, Table]:
+async def eval_answers(conn: Database, golden: dict) -> tuple[Table, Table]:
     from erbot.agent.agent import Agent
     from erbot.app import open_app
 
@@ -235,7 +235,7 @@ async def run_evaluation(*, answers: bool = False, out: str = "docs/EVAL_RESULTS
     from erbot.common.db import connect
 
     settings = get_settings()
-    conn = connect(settings.db_path)
+    conn = connect(settings.graph_db_url)
     golden = json.loads(GOLDEN.read_text())
     store = GraphStore(settings.graph_db_url)
     svc = GraphService(conn, GraphQueries(store), Embedder(settings.openrouter_key, settings.embedding_model))

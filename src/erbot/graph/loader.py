@@ -7,11 +7,11 @@
 
 import json
 import logging
-import sqlite3
 import time
 from collections import defaultdict
 from dataclasses import dataclass
 
+from erbot.common.db import Database
 from erbot.graph.embeddings import Embedder
 from erbot.graph.ontology import Ontology, build_ontology
 from erbot.graph.store import GraphStore, vector_literal
@@ -100,10 +100,10 @@ async def embed_missing(store: GraphStore, g: Ontology, embedder: Embedder) -> i
     return len(hashes)
 
 
-async def build_graph(sqlite_conn: sqlite3.Connection, store: GraphStore, embedder: Embedder | None) -> BuildReport:
+async def build_graph(db: Database, store: GraphStore, embedder: Embedder | None) -> BuildReport:
     started = time.monotonic()
     store.ensure_schema()
-    g = build_ontology(sqlite_conn)
+    g = build_ontology(db)
     load_graph(store, g)
     # 벡터 색인은 적재가 끝난 뒤 한 번에 만드는 편이 훨씬 빠릅니다
     store.conn.execute("DROP INDEX IF EXISTS public.change_doc_hnsw")
@@ -111,14 +111,14 @@ async def build_graph(sqlite_conn: sqlite3.Connection, store: GraphStore, embedd
     embedded = await embed_missing(store, g, embedder) if embedder else 0
     store.conn.execute("CREATE INDEX IF NOT EXISTS change_doc_hnsw ON public.change_doc"
                        " USING hnsw (embedding vector_cosine_ops)")
-    latest = sqlite_conn.execute("SELECT MAX(updated_at) FROM pn_patch").fetchone()[0] or ""
+    latest = db.execute("SELECT MAX(updated_at) FROM pn_patch").fetchone()[0] or ""
     store.set_meta("source_updated_at", latest)
     store.set_meta("built_at", time.strftime("%Y-%m-%dT%H:%M:%S"))
     return BuildReport(g.counts(), embedded, time.monotonic() - started)
 
 
-def needs_rebuild(sqlite_conn: sqlite3.Connection, store: GraphStore) -> bool:
-    latest = sqlite_conn.execute("SELECT MAX(updated_at) FROM pn_patch").fetchone()[0] or ""
+def needs_rebuild(db: Database, store: GraphStore) -> bool:
+    latest = db.execute("SELECT MAX(updated_at) FROM pn_patch").fetchone()[0] or ""
     try:
         return not store.graph_exists() or store.meta("source_updated_at") != latest
     except Exception:  # 메타 테이블이 아직 없음

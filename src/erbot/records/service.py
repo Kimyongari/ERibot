@@ -4,12 +4,12 @@ API 호출: 닉네임 -> userId(캐시 30분) 1회, 시즌 통계 1회, 최근 �
 최근 20게임 리포트는 4회(약 4.5초)입니다.
 """
 
-import sqlite3
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from erbot.common.db import Database
 from erbot.common.er_api import ErApiClient, ErApiNotFound
 from erbot.gamedata.constants import MATCHING_MODE_KO
 from erbot.gamedata.repository import GameData
@@ -161,7 +161,7 @@ def _parse_time(value: str | None) -> datetime | None:
 
 
 class RecordsService:
-    def __init__(self, api: ErApiClient, conn: sqlite3.Connection) -> None:
+    def __init__(self, api: ErApiClient, conn: Database) -> None:
         self.api = api
         self.conn = conn
         self._user_ids: dict[str, tuple[str, float]] = {}

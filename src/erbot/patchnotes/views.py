@@ -1,23 +1,23 @@
 """조회 결과를 LLM과 사람이 함께 읽기 좋은 텍스트로 만듭니다."""
 
-import sqlite3
 from collections import OrderedDict
 
+from erbot.common.db import Row
 from erbot.patchnotes.classifier import ENTITY_LABELS, is_mode_category
 
 
-def _patch_label(row: sqlite3.Row) -> str:
+def _patch_label(row: Row) -> str:
     version = row["version"] or "?"
     kind = "핫픽스" if row["kind"] == "hotfix" else "패치"
     return f"{version} {kind} ({row['published_at']})"
 
 
-def _line(row: sqlite3.Row) -> str:
+def _line(row: Row) -> str:
     target = f"[{row['target']}] " if row["target"] else ""
     return f"- {target}{row['text']}"
 
 
-def render_patch_list(rows: list[sqlite3.Row]) -> str:
+def render_patch_list(rows: list[Row]) -> str:
     if not rows:
         return "저장된 패치노트가 없습니다. 먼저 `erbot sync`로 수집해야 합니다."
     out = ["최근 패치노트 목록 (최신순):"]
@@ -26,17 +26,17 @@ def render_patch_list(rows: list[sqlite3.Row]) -> str:
     return "\n".join(out)
 
 
-def _is_mode_adjustment(row: sqlite3.Row) -> bool:
+def _is_mode_adjustment(row: Row) -> bool:
     """코발트 프로토콜, 럼블 아웃 같은 모드 전용 실험체 보정인지."""
     return row["entity_type"] == "character" and is_mode_category(row["category"])
 
 
-def render_patch(articles: list[sqlite3.Row], changes: list[sqlite3.Row],
+def render_patch(articles: list[Row], changes: list[Row],
                  comments: dict[tuple[int, int], str], max_lines: int) -> str:
     if not articles:
         return "해당 버전의 패치노트를 찾지 못했습니다. list_patches로 버전을 확인하세요."
     out = [f"# {a['title']} ({a['published_at']}) {a['url']}" for a in articles]
-    main: OrderedDict[tuple[str, str], list[sqlite3.Row]] = OrderedDict()
+    main: OrderedDict[tuple[str, str], list[Row]] = OrderedDict()
     modes: OrderedDict[str, OrderedDict[str, list[str]]] = OrderedDict()
     for c in changes:
         if _is_mode_adjustment(c):
@@ -67,7 +67,7 @@ def render_patch(articles: list[sqlite3.Row], changes: list[sqlite3.Row],
     return "\n".join(out)
 
 
-def render_history(entity: sqlite3.Row, history: list, total_patches: int, skill: str | None) -> str:
+def render_history(entity: Row, history: list, total_patches: int, skill: str | None) -> str:
     label = ENTITY_LABELS.get(entity["type"], entity["type"])
     head = f"[{label}] {entity['name']} 변경 이력"
     if skill:
@@ -85,14 +85,14 @@ def render_history(entity: sqlite3.Row, history: list, total_patches: int, skill
     return "\n".join(out)
 
 
-def render_candidates(query: str, candidates: list[sqlite3.Row]) -> str:
+def render_candidates(query: str, candidates: list[Row]) -> str:
     if not candidates:
         return f"'{query}'에 해당하는 실험체/아이템/특성을 찾지 못했습니다. find_entities로 이름을 확인하세요."
     names = ", ".join(f"{c['name']}({ENTITY_LABELS.get(c['type'], c['type'])})" for c in candidates)
     return f"'{query}'이(가) 여러 대상과 비슷합니다. 다음 중 하나로 다시 조회하세요: {names}"
 
 
-def render_search(keyword: str, rows: list[sqlite3.Row]) -> str:
+def render_search(keyword: str, rows: list[Row]) -> str:
     if not rows:
         return f"'{keyword}'가 들어간 변경 기록이 없습니다."
     out = [f"'{keyword}' 검색 결과 {len(rows)}건 (최신순):"]

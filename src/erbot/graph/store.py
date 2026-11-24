@@ -3,6 +3,7 @@
 - 그래프 이름은 'erbot'. 노드는 모두 고유한 key 속성을 가집니다(character:1, item:101104 ...).
 - 문서(change_doc)는 관계형 테이블이고, 그래프의 CHANGED_IN.doc 속성으로 이어집니다.
 - 임베딩은 내용 해시로 캐시해서(embedding_cache) 그래프를 다시 만들어도 다시 사지 않습니다.
+- 게임 데이터와 패치노트 테이블(gd_, pn_)은 같은 데이터베이스의 erbot_data 스키마에 있고, common/db.py가 맡습니다.
 """
 
 import json

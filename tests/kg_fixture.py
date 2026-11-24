@@ -4,7 +4,7 @@
 패치 1.0 -> 2.0 -> 2.0a(핫픽스) -> 3.0
 """
 
-import sqlite3
+from erbot.common.db import Database
 
 PATCHES = [(1, "1.0", "2025-01-01"), (2, "2.0", "2025-02-01"), (3, "2.0a", "2025-02-02"), (4, "3.0", "2025-03-01")]
 
@@ -22,9 +22,9 @@ CHANGES = [
 ]
 
 
-def seed(conn: sqlite3.Connection) -> None:
-    with conn:
-        conn.executemany("INSERT INTO gd_l10n(key, value) VALUES (?, ?)", [
+def seed(conn: Database) -> None:
+    with conn.transaction():
+        conn.executemany("INSERT INTO gd_l10n(key, value) VALUES (%s, %s)", [
             ("Character/Name/1", "테스트맨"), ("Character/Name/2", "다른맨"),
             ("Item/Name/100", "시험 공"), ("Item/Name/200", "시험 투척기"), ("Item/Name/300", "시험 갑옷"),
             ("Trait/Name/7001", "시험 특성"), ("Skill/Group/Name/1001100", "시험 타격"),
@@ -32,7 +32,8 @@ def seed(conn: sqlite3.Connection) -> None:
         conn.execute("INSERT INTO gd_character(code, weapon_codes) VALUES (1, '[\"HighAngleFire\"]')")
         conn.execute("INSERT INTO gd_character(code, weapon_codes) VALUES (2, '[\"Glove\"]')")
         conn.executemany(
-            "INSERT INTO gd_item(code, kind, grade, weapon_type, material1, material2) VALUES (?, ?, ?, ?, ?, ?)", [
+            "INSERT INTO gd_item(code, kind, grade, weapon_type, material1, material2)"
+            " VALUES (%s, %s, %s, %s, %s, %s)", [
                 (100, "ItemWeapon", "Common", "HighAngleFire", None, None),
                 (200, "ItemWeapon", "Epic", "HighAngleFire", 100, None),
                 (300, "ItemArmor", "Epic", None, None, None),
@@ -41,14 +42,14 @@ def seed(conn: sqlite3.Connection) -> None:
         for aid, version, date in PATCHES:
             conn.execute(
                 "INSERT INTO pn_patch(article_id, version, title, kind, published_at, updated_at, url, content_hash,"
-                " parsed_at) VALUES (?, ?, ?, ?, ?, ?, '', '', '')",
+                " parsed_at) VALUES (%s, %s, %s, %s, %s, %s, '', '', '')",
                 (aid, version, f"{version} 패치노트", "hotfix" if version.endswith("a") else "patch", date, date))
         for seq, (aid, etype, name, code, category, target, text) in enumerate(CHANGES, 1):
             eid = conn.execute(
-                "INSERT INTO pn_entity(type, name, code) VALUES (?, ?, ?) ON CONFLICT(type, name)"
+                "INSERT INTO pn_entity(type, name, code) VALUES (%s, %s, %s) ON CONFLICT(type, name)"
                 " DO UPDATE SET code = excluded.code RETURNING id", (etype, name, code)).fetchone()[0]
             conn.execute("INSERT INTO pn_change(article_id, entity_id, category, section, target, text, seq)"
-                         " VALUES (?, ?, ?, '', ?, ?, ?)", (aid, eid, category, target, text, seq))
+                         " VALUES (%s, %s, %s, '', %s, %s, %s)", (aid, eid, category, target, text, seq))
         tid = conn.execute("SELECT id FROM pn_entity WHERE name = '테스트맨'").fetchone()[0]
-        conn.execute("INSERT INTO pn_comment(article_id, entity_id, text) VALUES (4, ?, ?)",
+        conn.execute("INSERT INTO pn_comment(article_id, entity_id, text) VALUES (4, %s, %s)",
                      (tid, "쿨다운을 되돌립니다."))

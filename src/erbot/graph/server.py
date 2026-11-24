@@ -1,7 +1,7 @@
 """GraphRAG MCP 서버: 맞춤 패치 브리핑, 파급 효과, 의미 검색.
 
 단독 실행: python -m erbot.graph.server   (stdio)
-지식그래프(PostgreSQL + Apache AGE)와 문서 임베딩(pgvector)을 씁니다. 그래프 DB가 없으면 안내 문구를 돌려줍니다.
+지식그래프(PostgreSQL + Apache AGE)와 문서 임베딩(pgvector)을 씁니다. 그래프가 아직 없으면 안내 문구를 돌려줍니다.
 """
 
 from functools import cache
@@ -36,14 +36,14 @@ def _service() -> GraphService:
     settings = get_settings()
     store = GraphStore(settings.graph_db_url)
     embedder = Embedder(settings.openrouter_key, settings.embedding_model) if settings.openrouter_key else None
-    return GraphService(connect(settings.db_path), GraphQueries(store), embedder)
+    return GraphService(connect(settings.graph_db_url), GraphQueries(store), embedder)
 
 
 @cache
 def _records() -> RecordsService:
     settings = get_settings()
     api = ErApiClient(require(settings.er_api_key, "ER_API_KEY"), FileRateLimiter(settings.rate_limit_file))
-    return RecordsService(api, connect(settings.db_path))
+    return RecordsService(api, connect(settings.graph_db_url))
 
 
 def _guard(fn, *args, **kwargs) -> str:

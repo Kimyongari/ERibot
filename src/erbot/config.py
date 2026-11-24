@@ -26,13 +26,9 @@ class Settings:
     claude_effort: str
     openrouter_key: str | None      # 임베딩 전용 (OpenRouter)
     er_api_key: str | None
-    data_dir: Path
-    graph_db_url: str | None = None
+    data_dir: Path                  # DB가 아닌 파일만 둡니다(ER API 요청 간격 기록)
+    graph_db_url: str | None = None  # PostgreSQL 주소. 관계형 데이터(common/db.py)와 지식그래프가 함께 씁니다
     embedding_model: str = DEFAULT_EMBEDDING_MODEL
-
-    @property
-    def db_path(self) -> Path:
-        return self.data_dir / "erbot.sqlite3"
 
     @property
     def rate_limit_file(self) -> Path:
@@ -49,7 +45,7 @@ def _env(*names: str) -> str | None:
 
 
 def _graph_db_url() -> str | None:
-    """GRAPH_DB_URL이 있으면 그대로, 없으면 GRAPH_DB_PASSWORD로 만듭니다(로컬 기본 127.0.0.1:5433)."""
+    """PostgreSQL 주소. GRAPH_DB_URL이 있으면 그대로, 없으면 GRAPH_DB_PASSWORD로 만듭니다(로컬 기본 127.0.0.1:5433)."""
     if url := _env("GRAPH_DB_URL"):
         return url
     password = _env("GRAPH_DB_PASSWORD")
