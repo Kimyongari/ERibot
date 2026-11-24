@@ -56,7 +56,7 @@ class ErBot(commands.Bot):
             return "조금만 천천히 물어봐 주세요. 앞 질문을 처리하고 있어요."
         self._last_question[user_id] = now
         if self.app.agent is None:
-            return "에이전트가 준비되지 않았어요(OPENROUTER_KEY 확인 필요)."
+            return "에이전트가 준비되지 않았어요(CLAUDE_API_KEY 확인 필요)."
         try:
             answer = await self.app.agent.answer(question, self.memory.history(key))
         except Exception:
@@ -80,9 +80,9 @@ class ErBot(commands.Bot):
         async with message.channel.typing():
             text = await self.ask((message.channel.id, message.author.id), message.author.id, question)
         chunks = split_message(text)
-        await message.reply(chunks[0], mention_author=False)
+        await message.reply(chunks[0], mention_author=False, suppress_embeds=True)
         for chunk in chunks[1:]:
-            await message.channel.send(chunk)
+            await message.channel.send(chunk, suppress_embeds=True)
 
 
 async def start_bot(app: App, token: str) -> None:

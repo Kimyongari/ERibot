@@ -51,12 +51,10 @@ class McpHub:
     async def __aexit__(self, *exc) -> None:
         await self._stack.aclose()
 
-    def openai_tools(self) -> list[dict]:
-        return [
-            {"type": "function",
-             "function": {"name": name, "description": t.description, "parameters": t.schema}}
-            for name, t in self._tools.items()
-        ]
+    def anthropic_tools(self) -> list[dict]:
+        """Claude Messages API의 tools 형식."""
+        return [{"name": name, "description": t.description, "input_schema": t.schema}
+                for name, t in self._tools.items()]
 
     @property
     def tool_names(self) -> list[str]:

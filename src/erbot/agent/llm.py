@@ -1,15 +1,7 @@
-"""OpenRouter(OpenAI 호환 API) 클라이언트."""
+"""Claude API(Anthropic) 클라이언트. 키는 CLAUDE_API_KEY에서 읽습니다."""
 
-from openai import AsyncOpenAI
-
-OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+from anthropic import AsyncAnthropic
 
 
-def make_client(api_key: str) -> AsyncOpenAI:
-    return AsyncOpenAI(
-        api_key=api_key,
-        base_url=OPENROUTER_BASE_URL,
-        default_headers={"X-Title": "erbot"},
-        timeout=60,
-        max_retries=2,
-    )
+def make_client(api_key: str) -> AsyncAnthropic:
+    return AsyncAnthropic(api_key=api_key, timeout=90, max_retries=2)

@@ -42,6 +42,10 @@ async def sync_gamedata(conn: sqlite3.Connection, api: ErApiClient, *, force: bo
         full = await api.l10n("Korean")
         l10n = {k: v for k, v in full.items() if k.startswith(L10N_PREFIXES)}
 
+    l10n_changed = False
+    if l10n is not None:
+        old = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM gd_l10n")}
+        l10n_changed = old != l10n
     with conn:
         if l10n is not None:
             conn.execute("DELETE FROM gd_l10n")
@@ -55,7 +59,7 @@ async def sync_gamedata(conn: sqlite3.Connection, api: ErApiClient, *, force: bo
                 "INSERT OR REPLACE INTO gd_table_hash(name, hash, synced_at) VALUES (?, ?, ?)",
                 (name, hashes[name], _now()),
             )
-    return {"changed_tables": changed, "l10n_refreshed": l10n is not None}
+    return {"changed_tables": changed, "l10n_refreshed": l10n is not None, "l10n_changed": l10n_changed}
 
 
 def _write_tables(conn: sqlite3.Connection, tables: dict[str, list[dict]]) -> None:

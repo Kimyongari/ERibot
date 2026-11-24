@@ -13,15 +13,18 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(PROJECT_ROOT / ".env")
 load_dotenv()
 
-DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
+DEFAULT_MODEL = "claude-haiku-5-5"        # Claude API 모델 ID. 저렴하고 도구 호출이 안정적
+DEFAULT_EFFORT = "medium"
 DEFAULT_EMBEDDING_MODEL = "baai/bge-m3"   # 다국어(한국어) 임베딩, 1024차원
 
 
 @dataclass(frozen=True)
 class Settings:
     discord_token: str | None
-    openrouter_key: str | None
-    openrouter_model: str
+    claude_api_key: str | None      # 답변 LLM (Claude API)
+    claude_model: str
+    claude_effort: str
+    openrouter_key: str | None      # 임베딩 전용 (OpenRouter)
     er_api_key: str | None
     data_dir: Path
     graph_db_url: str | None = None
@@ -62,8 +65,10 @@ def get_settings() -> Settings:
     data_dir.mkdir(parents=True, exist_ok=True)
     return Settings(
         discord_token=_env("DISCORD_TOKEN"),
+        claude_api_key=_env("CLAUDE_API_KEY", "ANTHROPIC_API_KEY"),
+        claude_model=_env("CLAUDE_MODEL") or DEFAULT_MODEL,
+        claude_effort=_env("CLAUDE_EFFORT") or DEFAULT_EFFORT,
         openrouter_key=_env("OPENROUTER_KEY", "OPENROUTER_API_KEY"),
-        openrouter_model=_env("OPENROUTER_MODEL") or DEFAULT_MODEL,
         er_api_key=_env("ER_API_KEY"),
         data_dir=data_dir,
         graph_db_url=_graph_db_url(),

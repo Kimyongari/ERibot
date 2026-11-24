@@ -3,6 +3,7 @@
 CLI와 디스코드 봇이 같은 조립 코드를 씁니다.
 """
 
+import asyncio
 import logging
 import sqlite3
 from collections.abc import AsyncIterator
@@ -47,7 +48,8 @@ class App:
         gamedata_changed = False
         if self.api:
             result = await sync_gamedata(self.conn, self.api)
-            gamedata_changed = bool(result["changed_tables"]) or result["l10n_refreshed"]
+            # 이름이 실제로 바뀌었을 때만 재분류 (언어 파일은 하루마다 다시 받지만 대부분 그대로)
+            gamedata_changed = bool(result["changed_tables"]) or result["l10n_changed"]
             notes.append(f"게임 데이터: 바뀐 테이블 {len(result['changed_tables'])}개")
         crawler = PatchNoteCrawler()
         try:
@@ -57,26 +59,31 @@ class App:
         notes.append(f"패치노트: {report.summary()}")
         if gamedata_changed and report.saved < report.checked:
             # 이름 사전이 바뀌었으면 이미 저장된 글도 다시 분류
-            notes.append(f"재분류: {reparse_all(self.conn).summary()}")
+            notes.append(f"재분류: {(await asyncio.to_thread(reparse_all, self.conn)).summary()}")
         notes.append(await self.rebuild_graph(force=gamedata_changed))
         return " / ".join(notes)
 
     async def rebuild_graph(self, *, force: bool = False) -> str:
-        """패치노트가 바뀌었으면 지식그래프와 임베딩을 다시 만듭니다. 그래프 DB가 없으면 건너뜁니다."""
+        """패치노트가 바뀌었으면 지식그래프와 임베딩을 다시 만듭니다. 그래프 DB가 없으면 건너뜁니다.
+        DB 작업이 수십 초 걸려 디스코드 연결(heartbeat)이 막히지 않도록 별도 스레드에서 돌립니다."""
         if not self.settings.graph_db_url:
             return "그래프: 설정 없음(건너뜀)"
-        store = GraphStore(self.settings.graph_db_url)
-        try:
-            if not force and not needs_rebuild(self.conn, store):
-                return "그래프: 최신"
-            embedder = (Embedder(self.settings.openrouter_key, self.settings.embedding_model)
-                        if self.settings.openrouter_key else None)
-            return f"그래프: {(await build_graph(self.conn, store, embedder)).summary()}"
-        except GraphUnavailable as exc:
-            log.warning("그래프 DB 연결 실패: %s", exc)
-            return "그래프: DB 연결 실패(건너뜀)"
-        finally:
-            store.close()
+
+        def work() -> str:
+            store = GraphStore(self.settings.graph_db_url)
+            try:
+                if not force and not needs_rebuild(self.conn, store):
+                    return "그래프: 최신"
+                embedder = (Embedder(self.settings.openrouter_key, self.settings.embedding_model)
+                            if self.settings.openrouter_key else None)
+                return f"그래프: {asyncio.run(build_graph(self.conn, store, embedder)).summary()}"
+            except GraphUnavailable as exc:
+                log.warning("그래프 DB 연결 실패: %s", exc)
+                return "그래프: DB 연결 실패(건너뜀)"
+            finally:
+                store.close()
+
+        return await asyncio.to_thread(work)
 
 
 @asynccontextmanager
@@ -91,9 +98,10 @@ async def open_app(*, with_agent: bool = True) -> AsyncIterator[App]:
         records = RecordsService(api, conn) if api else None
         agent = None
         if with_agent:
-            llm = make_client(require(settings.openrouter_key, "OPENROUTER_KEY"))
+            llm = make_client(require(settings.claude_api_key, "CLAUDE_API_KEY"))
             hub = await stack.enter_async_context(McpHub())
-            agent = Agent(llm, settings.openrouter_model, hub, latest_patch=lambda: latest_patch_label(conn))
+            agent = Agent(llm, settings.claude_model, hub, latest_patch=lambda: latest_patch_label(conn),
+                          effort=settings.claude_effort)
         try:
             yield App(settings, conn, api, records, agent)
         finally:

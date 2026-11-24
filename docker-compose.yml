@@ -15,7 +15,7 @@ services:
     depends_on:
       graphdb:
         condition: service_healthy
-    mem_limit: 512m
+    mem_limit: 1g        # 봇 + MCP 서버 3개(하위 프로세스) + 그래프 재구성
     cpus: 0.5
     logging: &logging
       driver: json-file

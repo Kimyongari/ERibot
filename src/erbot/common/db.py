@@ -108,6 +108,14 @@ CREATE TABLE IF NOT EXISTS pn_fact (
 CREATE INDEX IF NOT EXISTS pn_fact_entity ON pn_fact(entity_id, fact_key, patch_seq);
 CREATE INDEX IF NOT EXISTS pn_fact_change ON pn_fact(change_id);
 
+-- 본문을 찾지 못한 글(점검 안내 등). 다음 동기화에서 다시 받지 않도록 기록합니다(--full이면 다시 시도)
+CREATE TABLE IF NOT EXISTS pn_skipped (
+    article_id  INTEGER PRIMARY KEY,
+    title       TEXT NOT NULL,
+    reason      TEXT NOT NULL,
+    skipped_at  TEXT NOT NULL
+);
+
 -- 개발자 코멘트(변경 의도)
 CREATE TABLE IF NOT EXISTS pn_comment (
     article_id  INTEGER NOT NULL REFERENCES pn_patch(article_id) ON DELETE CASCADE,

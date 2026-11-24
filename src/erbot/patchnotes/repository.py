@@ -48,6 +48,24 @@ class PatchNoteRepository:
         return {r["article_id"]: r["updated_at"] for r in self.conn.execute(
             "SELECT article_id, updated_at FROM pn_patch")}
 
+    def known_articles(self) -> dict[int, tuple[str, str]]:
+        """article_id -> (본문 해시, 게시일)."""
+        return {r["article_id"]: (r["content_hash"], r["published_at"] or "") for r in self.conn.execute(
+            "SELECT article_id, content_hash, published_at FROM pn_patch")}
+
+    def skipped_articles(self) -> set[int]:
+        return {r["article_id"] for r in self.conn.execute("SELECT article_id FROM pn_skipped")}
+
+    def mark_skipped(self, article_id: int, title: str, reason: str) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT OR REPLACE INTO pn_skipped(article_id, title, reason, skipped_at) VALUES (?, ?, ?, ?)",
+                (article_id, title, reason[:300], datetime.now(UTC).isoformat(timespec="seconds")))
+
+    @staticmethod
+    def content_hash(content_html: str) -> str:
+        return hashlib.sha256(content_html.encode()).hexdigest()
+
     def save_article(self, ref: ArticleRef, title: str, content_html: str,
                      blocks: list[ClassifiedBlock]) -> int:
         version, kind, published = parse_title(title, ref.created_at)
@@ -58,7 +76,7 @@ class PatchNoteRepository:
                 "INSERT INTO pn_patch(article_id, version, title, kind, published_at, updated_at, url,"
                 " content_hash, raw_html, parsed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (ref.article_id, version, title, kind, published, ref.updated_at, ref.url,
-                 hashlib.sha256(content_html.encode()).hexdigest(),
+                 self.content_hash(content_html),
                  zlib.compress(content_html.encode()), now),
             )
             seq = 0
