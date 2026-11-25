@@ -4,7 +4,7 @@ from datetime import datetime
 import pytest
 
 from erbot.common.er_api import ErApiRateLimited
-from erbot.meta.collector import KST, MetaCollector, PatchCalendar, parse_time, player_row, valid_game
+from erbot.meta.collector import KST, Frontier, MetaCollector, PatchCalendar, parse_time, player_row, valid_game
 from erbot.meta.rollup import prune_old_games, refresh_summaries
 from erbot.meta.stats import MetaStats
 from tests.kg_fixture import seed
@@ -64,6 +64,7 @@ class FakeApi:
         self.games = games
         self.fail_first = fail_first
         self.calls = 0
+        self.ranker_calls = 0
 
     async def _maybe_fail(self):
         self.calls += 1
@@ -72,6 +73,7 @@ class FakeApi:
             raise ErApiRateLimited("HTTP 429")
 
     async def top_rankers(self, season_id):
+        self.ranker_calls += 1
         await self._maybe_fail()
         return [{"nickname": "seed"}]
 
@@ -100,6 +102,28 @@ def test_collector_saves_games_and_waits_out_rate_limits(meta_db):
     # 이미 모은 경기는 다시 받지 않고, 하루 한도를 넘지 않음
     again = asyncio.run(MetaCollector(FakeApi({101: _game()}), meta_db, daily_games=2, pause=0).run(5))
     assert again.games == 0 and again.status == "budget"
+
+
+def test_frontier_carries_over_between_runs(meta_db):
+    frontier = Frontier()
+    first = asyncio.run(MetaCollector(FakeApi({101: _game()}), meta_db, daily_games=100, pause=0,
+                                      frontier=frontier).run(1))
+    assert first.games == 1 and len(frontier) == 3          # 그 경기 참가자 3명을 다음 출발점으로
+    api = FakeApi({101: _game(), 102: _game()})
+    second = asyncio.run(MetaCollector(api, meta_db, daily_games=100, pause=0, frontier=frontier).run(1))
+    assert second.games == 1 and api.ranker_calls == 0       # 남은 출발점으로 이어 가서 랭커 목록을 다시 받지 않음
+    assert second.calls == 3                                  # userId, 경기 목록, 경기 상세
+
+
+def test_frontier_skips_recent_visits():
+    now = [0.0]
+    f = Frontier(revisit_seconds=60, clock=lambda: now[0])
+    f.mark("a")
+    f.add(["a", "b"])
+    assert f.pop() == "b" and f.pop() is None                # a는 방금 들렀으니 건너뜀
+    now[0] = 61
+    f.add(["a"])
+    assert f.pop() == "a"
 
 
 def _load(meta_db, games: dict[int, str]) -> None:

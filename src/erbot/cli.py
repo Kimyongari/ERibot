@@ -18,6 +18,7 @@ import logging
 
 from erbot.app import open_app
 from erbot.config import require
+from erbot.meta.collector import KST
 from erbot.patchnotes import queries
 from erbot.patchnotes.repository import PatchNoteRepository
 from erbot.patchnotes.service import reparse_all
@@ -79,9 +80,13 @@ async def _meta_status(_: argparse.Namespace) -> None:
                           " WHERE n.nspname = current_schema() AND c.relname LIKE 'mt\\_%' AND c.relkind = 'r'"
                           ).fetchone()[0]
         print("메타 테이블 용량:", size)
+        print("최근 수집(한국 시간):")
         for r in db.execute("SELECT started_at, finished_at, games, calls, rate_limits, status, message"
                             " FROM mt_collect_log ORDER BY id DESC LIMIT 8").fetchall():
-            print(f"- {r[0]:%m-%d %H:%M} {r[5]} 경기 {r[2]} 호출 {r[3]} 한도대기 {r[4]} {r[6]}")
+            start = r[0].astimezone(KST)
+            took = f" {(r[1] - r[0]).total_seconds() / 60:.0f}분" if r[1] else ""
+            per = f" (경기당 {r[3] / r[2]:.1f})" if r[2] else ""
+            print(f"- {start:%m-%d %H:%M}{took} {r[5]} 경기 {r[2]} 호출 {r[3]}{per} 한도대기 {r[4]} {r[6]}")
 
 
 async def _stats(_: argparse.Namespace) -> None:
