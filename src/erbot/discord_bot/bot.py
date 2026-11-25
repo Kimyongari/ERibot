@@ -18,6 +18,7 @@ from erbot.app import App
 from erbot.discord_bot.commands import register_commands
 from erbot.discord_bot.memory import ConversationMemory
 from erbot.discord_bot.messages import HELP_TEXT, split_message
+from erbot.discord_bot.usage import UsageEvent, UsageLog, event_from
 
 log = logging.getLogger(__name__)
 USER_COOLDOWN_SECONDS = 4
@@ -31,6 +32,7 @@ class ErBot(commands.Bot):
         super().__init__(command_prefix=commands.when_mentioned, intents=intents, help_command=None)
         self.app = app
         self.memory = ConversationMemory()
+        self.usage = UsageLog(app.conn)
         self._last_question: dict[int, float] = {}
         self._meta_frontier = None   # 메타 수집 출발점(실행 사이에 이어 씀, 메모리에만)
 
@@ -52,6 +54,8 @@ class ErBot(commands.Bot):
             log.info("동기화: %s", await self.app.sync())
         except Exception:
             log.exception("정기 동기화 실패")
+        if pruned := self.usage.prune():
+            log.info("오래된 사용 기록 %d건 정리", pruned)
 
     @tasks.loop(hours=1)
     async def meta_collect(self) -> None:
@@ -72,20 +76,37 @@ class ErBot(commands.Bot):
     async def _wait_before_collect(self) -> None:
         await self.wait_until_ready()
 
-    async def ask(self, key: Hashable, user_id: int, question: str) -> str:
-        """에이전트에 묻고 대화 기록을 남깁니다. 같은 사람이 너무 빨리 연달아 물으면 잠깐 막습니다."""
+    async def ask(self, key: Hashable, event: UsageEvent) -> str:
+        """에이전트에 묻고 대화 기록과 사용 기록을 남깁니다. 같은 사람이 너무 빨리 연달아 물으면 잠깐 막습니다."""
+        start = time.monotonic()
+        text = await self._answer(key, event)
+        event.ms = round((time.monotonic() - start) * 1000)
+        event.answer_chars = len(text)
+        self.usage.record(event)
+        return text
+
+    async def _answer(self, key: Hashable, event: UsageEvent) -> str:
+        user_id, question = event.user_id, event.input
         now = time.monotonic()
         if now - self._last_question.get(user_id, 0) < USER_COOLDOWN_SECONDS:
+            event.status = "cooldown"
             return "조금만 천천히 물어봐 주세요. 앞 질문을 처리하고 있어요."
         self._last_question[user_id] = now
         if self.app.agent is None:
+            event.status = "no_agent"
             return "에이전트가 준비되지 않았어요(CLAUDE_API_KEY 확인 필요)."
         try:
             answer = await self.app.agent.answer(question, self.memory.history(key))
         except Exception:
             log.exception("에이전트 실패")
+            event.status = "error"
             return "답을 만드는 중에 문제가 생겼어요. 잠시 뒤 다시 물어봐 주세요."
         log.info("답변 완료 도구=%s 토큰=%d/%d", answer.tools_used, answer.prompt_tokens, answer.completion_tokens)
+        event.tools = list(answer.tools_used)
+        event.prompt_tokens, event.cached_tokens = answer.prompt_tokens, answer.cached_tokens
+        event.completion_tokens = answer.completion_tokens
+        if not answer.text:
+            event.status = "empty"
         text = answer.text or "답을 만들지 못했어요. 질문을 조금 바꿔 다시 물어봐 주세요."
         self.memory.add(key, question, text)
         return text
@@ -101,7 +122,8 @@ class ErBot(commands.Bot):
             await message.reply(HELP_TEXT, mention_author=False)
             return
         async with message.channel.typing():
-            text = await self.ask((message.channel.id, message.author.id), message.author.id, question)
+            event = event_from(message, "dm" if is_dm else "mention", question)
+            text = await self.ask((message.channel.id, message.author.id), event)
         chunks = split_message(text)
         await message.reply(chunks[0], mention_author=False, suppress_embeds=True)
         for chunk in chunks[1:]:
