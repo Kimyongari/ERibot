@@ -8,6 +8,7 @@
   erbot eval [--answers]             GraphRAG 평가 (검색 방식 비교, 답변 비교)
   erbot collect [--games N]          메타 통계용 랭크 경기 수집 (하루 한도 안에서)
   erbot meta-status                  메타 수집 현황
+  erbot meta-rebuild                 남아 있는 경기로 통계 요약표 다시 만들기(RP 구간 단위를 바꾼 뒤 등)
   erbot stats                        저장 현황
   erbot bot                          디스코드 봇 실행
 """
@@ -89,6 +90,13 @@ async def _meta_status(_: argparse.Namespace) -> None:
             print(f"- {start:%m-%d %H:%M}{took} {r[5]} 경기 {r[2]} 호출 {r[3]}{per} 한도대기 {r[4]} {r[6]}")
 
 
+async def _meta_rebuild(_: argparse.Namespace) -> None:
+    from erbot.meta.rollup import refresh_summaries
+
+    async with open_app(with_agent=False) as app:
+        print(f"요약표를 다시 만든 패치 수: {refresh_summaries(app.conn)}")
+
+
 async def _stats(_: argparse.Namespace) -> None:
     async with open_app(with_agent=False) as app:
         for key, value in PatchNoteRepository(app.conn).counts().items():
@@ -137,6 +145,7 @@ def main() -> None:
     p.set_defaults(func=_collect)
     sub.add_parser("meta-status", help="메타 수집 현황(경기 수, 용량, 최근 실행·API 한도 대기)").set_defaults(
         func=_meta_status)
+    sub.add_parser("meta-rebuild", help="경기 단위 기록으로 통계 요약표 다시 만들기").set_defaults(func=_meta_rebuild)
 
     sub.add_parser("stats", help="저장 현황 (DB 연결 확인용으로도 씁니다)").set_defaults(func=_stats)
     sub.add_parser("bot", help="디스코드 봇 실행").set_defaults(func=_bot)

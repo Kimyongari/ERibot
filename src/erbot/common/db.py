@@ -203,6 +203,14 @@ CREATE TABLE IF NOT EXISTS mt_collect_log (
     status       TEXT NOT NULL DEFAULT 'running',   -- running / done / budget / skipped / error
     message      TEXT NOT NULL DEFAULT ''
 );
+-- 순위로 정하는 티어(데미갓 1000위, 이터니티 300위)의 현재 경계 RP. 상위 랭커 목록을 받을 때 갱신
+CREATE TABLE IF NOT EXISTS mt_tier_cutoff (
+    season_id   INTEGER NOT NULL,
+    rank        INTEGER NOT NULL,
+    mmr         INTEGER NOT NULL,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (season_id, rank)
+);
 
 -- 개발자 코멘트(변경 의도)
 CREATE TABLE IF NOT EXISTS pn_comment (

@@ -8,12 +8,14 @@ from erbot.records.service import MatchRecord, PlayerReport, PlayerSummary, summ
 NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
 
 
-def _match(rank: int, character: str, *, gain: int = 10, damage: int = 20000, hours: int = 1) -> MatchRecord:
+def _match(rank: int, character: str, *, gain: int = 10, damage: int = 20000, hours: int = 1,
+           season: int | None = 43, first: str = "NTW-20") -> MatchRecord:
     return MatchRecord(
         game_id=rank, started_at=NOW - timedelta(hours=hours), mode="랭크", ranked=True,
         character=character, weapon="투척", level=20, rank=rank, victory=rank == 1,
         team_kills=10, kills=3, assists=4, deaths=1, damage=damage, mmr_gain=gain, mmr_after=8000,
-        play_seconds=1200, core_trait="벽력", items=["체이서", "핏빛 망토"],
+        play_seconds=1200, core_trait="벽력", items=["체이서", "핏빛 망토"], season_id=season,
+        first_items={"무기": first, "옷": "어사의"},
     )
 
 
@@ -39,13 +41,30 @@ def test_text_helpers():
 def _report(matches):
     season = PlayerSummary("닉", 43, "현재 시즌", 10, 2, 0.2, 0.5, 3.5, 3.0, 4.0, mmr=8000, rank=10,
                            rank_percent=0.01)
-    return PlayerReport("닉", season, matches, summarize(matches))
+    this_season = [m for m in matches if m.season_id in (None, 43)]
+    return PlayerReport("닉", season, matches, summarize(matches), summarize(this_season) if this_season else None)
 
 
 def test_report_text_has_summary_and_rows():
     text = views.render_report(_report([_match(1, "아드리아나"), _match(5, "카티야")]))
-    assert "최근 2게임" in text and "순위 흐름(최신순): 1 5" in text
+    assert "이번 시즌 2게임" in text and "순위 흐름(최신순): 1 5" in text
     assert "#5 랭크" in text and "TK 10 / K 3 / A 4" in text
+
+
+def test_report_marks_last_season_and_first_items():
+    matches = [_match(1, "루치아"), _match(5, "루치아", first="다른 총"), _match(3, "루치아"),
+               _match(2, "피오라", season=42, hours=24 * 60)]
+    text = views.render_report(_report(matches))
+    assert "이번 시즌 3게임" in text and "지난 시즌 경기 1개" in text
+    assert "[지난 시즌]" in text and text.count("[지난 시즌]") == 1
+    assert "루치아 칸별 첫 장비(최근 3판 중 가장 많이): 무기 NTW-20 2/3, 옷 어사의 3/3" in text
+    assert "첫 무기 NTW-20" in text
+    only_old = views.render_report(_report([_match(2, "피오라", season=42)]))
+    assert "모두 지난 시즌" in only_old
+
+
+def test_summary_rank_precision():
+    assert views.rank_text(4.0) == "약 4위(API 반올림 값)" and views.rank_text(3.84) == "3.84"
 
 
 def test_card_renders_png():

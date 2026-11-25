@@ -2,19 +2,21 @@
 
 통계 조회는 늘 요약표만 읽습니다. 수집할 때마다 '경기 단위로 남아 있는 패치'의 요약을 다시 계산하고,
 최근 keep_patches개 패치보다 오래된 경기는 요약이 끝난 뒤 지웁니다(요약표는 남김).
-용량: 경기 단위는 1경기 약 5KB, 요약표는 패치당 수 MB.
+용량: 경기 단위는 1경기 약 7KB, 요약표는 패치당 수십 MB.
+RP는 100 단위(rp_bucket)로 묶어서 티어 경계(600, 1400, ... 7600)와 'RP 6000 이상' 조건을 모두 걸 수 있습니다.
 """
 
 import logging
 
 from erbot.common.db import Database
+from erbot.meta.tiers import RP_BUCKET
 
 log = logging.getLogger(__name__)
 
-_CHAR_SQL = """
+_CHAR_SQL = f"""
 INSERT INTO mt_char_summary(patch, character, weapon, rp_bucket, games, wins, top3, rank_sum, tk_sum, damage_sum,
                             rp_gain_sum, rp_gain_n)
-SELECT g.patch, p.character, p.weapon, COALESCE(p.mmr_before / 1000 * 1000, -1),
+SELECT g.patch, p.character, p.weapon, COALESCE(p.mmr_before / {RP_BUCKET} * {RP_BUCKET}, -1),
        count(*), count(*) FILTER (WHERE p.victory), count(*) FILTER (WHERE p.game_rank <= 3),
        sum(p.game_rank), COALESCE(sum(p.team_kill), 0), COALESCE(sum(p.damage), 0),
        COALESCE(sum(p.mmr_gain), 0), count(p.mmr_gain)
@@ -23,9 +25,9 @@ WHERE g.patch = %s
 GROUP BY 1, 2, 3, 4
 """
 
-_BUILD_SQL = """
+_BUILD_SQL = f"""
 INSERT INTO mt_build_summary(patch, character, weapon, rp_bucket, kind, slot, code, games, wins, top3, rank_sum)
-SELECT g.patch, p.character, p.weapon, COALESCE(p.mmr_before / 1000 * 1000, -1), b.kind, b.slot, b.code,
+SELECT g.patch, p.character, p.weapon, COALESCE(p.mmr_before / {RP_BUCKET} * {RP_BUCKET}, -1), b.kind, b.slot, b.code,
        count(*), count(*) FILTER (WHERE p.victory), count(*) FILTER (WHERE p.game_rank <= 3), sum(p.game_rank)
 FROM mt_player p JOIN mt_game g USING (game_id)
 CROSS JOIN LATERAL (

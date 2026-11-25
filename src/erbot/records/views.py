@@ -1,5 +1,6 @@
 """전적을 텍스트로 만듭니다(LLM 도구 결과, 디스코드 임베드, 이미지가 안 될 때 대체 텍스트)."""
 
+from collections import Counter
 from datetime import UTC, datetime
 
 from erbot.records.service import MatchRecord, PlayerReport, PlayerSummary, RecentSummary
@@ -50,45 +51,77 @@ def recent_line(r: RecentSummary) -> str:
             f"평균 딜 {r.avg_damage:,.0f}")
 
 
+def rank_text(value: float) -> str:
+    """API가 실험체별 평균 순위를 정수로 줄 때가 있어 '4.00'처럼 정밀해 보이지 않게 씁니다."""
+    return f"약 {value:.0f}위(API 반올림 값)" if value == int(value) else f"{value:.2f}"
+
+
 def render_summary(s: PlayerSummary) -> str:
     if s.ranked_games == 0:
         return f"{s.nickname}: {s.season_label} 랭크 스쿼드 기록이 없습니다."
     lines = [
         f"{s.nickname} | {s.season_label} 랭크 스쿼드",
-        f"RP {s.mmr if s.mmr is not None else '-'} | 순위 {s.rank or '-'}위 (상위 {top_pct(s.rank_percent)})",
+        f"RP {s.mmr if s.mmr is not None else '-'}{f' ({s.tier})' if s.tier else ''}"
+        f" | 순위 {s.rank or '-'}위 (상위 {top_pct(s.rank_percent)})",
         season_line(s),
     ]
     if s.characters:
         lines.append("많이 한 실험체:")
         for c in s.characters:
             win = c.wins / c.games if c.games else 0
-            lines.append(f"- {c.name}: {c.games}판, 승률 {pct(win)}, 평균 순위 {c.avg_rank:.2f}")
+            lines.append(f"- {c.name}: {c.games}판, 승률 {pct(win)}, 평균 순위 {rank_text(c.avg_rank)}")
     return "\n".join(lines)
 
 
-def render_match_line(m: MatchRecord) -> str:
+def render_match_line(m: MatchRecord, season_id: int | None = None) -> str:
     result = "🏆 #1" if m.victory else f"#{m.rank}"
     gain = f" | RP {signed(m.mmr_gain)}" if m.mmr_gain is not None else ""
-    return (f"{result} {m.mode} {ago(m.started_at)} | {m.character}({m.weapon}) Lv.{m.level} | "
-            f"TK {m.team_kills} / K {m.kills} / A {m.assists} | 딜 {m.damage:,}{gain}")
+    old = " [지난 시즌]" if season_id is not None and m.season_id not in (None, season_id) else ""
+    weapon = f" | 첫 무기 {m.first_items['무기']}" if m.first_items.get("무기") else ""
+    return (f"{result} {m.mode}{old} {ago(m.started_at)} | {m.character}({m.weapon}) Lv.{m.level} | "
+            f"TK {m.team_kills} / K {m.kills} / A {m.assists} | 딜 {m.damage:,}{gain}{weapon}")
 
 
-def render_matches(nickname: str, matches: list[MatchRecord]) -> str:
+def render_matches(nickname: str, matches: list[MatchRecord], season_id: int | None = None) -> str:
     if not matches:
         return f"{nickname}: 최근 90일 경기 기록이 없습니다."
     lines = [f"{nickname} 최근 {len(matches)}경기 (최신순)"]
-    lines += [f"- {render_match_line(m)}" for m in matches]
+    lines += [f"- {render_match_line(m, season_id)}" for m in matches]
     return "\n".join(lines)
+
+
+def first_items_line(matches: list[MatchRecord], character: str) -> str | None:
+    """그 실험체로 한 판들의 칸별 첫 장비(가장 많이 낀 것)."""
+    ms = [m for m in matches if m.character == character and m.first_items]
+    if not ms:
+        return None
+    parts = []
+    for slot in ("무기", "옷", "머리", "팔", "다리"):
+        counts = Counter(m.first_items[slot] for m in ms if m.first_items.get(slot))
+        if counts:
+            name, n = counts.most_common(1)[0]
+            parts.append(f"{slot} {name} {n}/{len(ms)}")
+    return f"{character} 칸별 첫 장비(최근 {len(ms)}판 중 가장 많이): " + ", ".join(parts) if parts else None
 
 
 def render_report(report: PlayerReport) -> str:
     """LLM 도구 결과용 전체 텍스트."""
-    r = report.recent
+    r = report.season_recent
+    sid = report.season.season_id
     lines = [render_summary(report.season), ""]
+    old = sum(1 for m in report.matches if m.season_id not in (None, sid))
     if report.matches:
-        lines.append(f"최근 {r.games}게임: {recent_line(r)}, RP 합계 {signed(r.rp_change)}")
-        lines.append(f"순위 흐름(최신순): {' '.join(map(str, r.ranks))}")
-        lines.append("최근 많이 한 실험체: " + ", ".join(
-            f"{c.name} {c.games}판 {c.wins}승 평균 #{c.avg_rank:.1f}" for c in r.characters[:3]))
-    lines.append(render_matches(report.nickname, report.matches))
+        split = f" (지난 시즌 경기 {old}개는 아래 목록에만 있고 이 요약에서는 뺌)" if old else ""
+        if r is not None and r.games:
+            lines.append(f"최근 경기 중 이번 시즌 {r.games}게임: {recent_line(r)},"
+                         f" RP 합계 {signed(r.rp_change)}{split}")
+            lines.append(f"순위 흐름(최신순): {' '.join(map(str, r.ranks))}")
+            lines.append("이번 시즌 최근 많이 한 실험체: " + ", ".join(
+                f"{c.name} {c.games}판 {c.wins}승 평균 #{c.avg_rank:.1f}" for c in r.characters[:3]))
+            if r.characters and (fl := first_items_line(
+                    [m for m in report.matches if m.season_id in (None, sid)], r.characters[0].name)):
+                lines.append(fl)
+        else:
+            lines.append(f"최근 {len(report.matches)}경기는 모두 지난 시즌 경기입니다.")
+    lines.append(render_matches(report.nickname, report.matches, sid))
     return "\n".join(lines)

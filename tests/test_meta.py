@@ -75,7 +75,7 @@ class FakeApi:
     async def top_rankers(self, season_id):
         self.ranker_calls += 1
         await self._maybe_fail()
-        return [{"nickname": "seed"}]
+        return [{"nickname": "seed", "rank": 300, "mmr": 7000}, {"nickname": "seed2", "rank": 1000, "mmr": 6500}]
 
     async def user_id(self, nickname):
         await self._maybe_fail()
@@ -108,7 +108,7 @@ def test_frontier_carries_over_between_runs(meta_db):
     frontier = Frontier()
     first = asyncio.run(MetaCollector(FakeApi({101: _game()}), meta_db, daily_games=100, pause=0,
                                       frontier=frontier).run(1))
-    assert first.games == 1 and len(frontier) == 3          # 그 경기 참가자 3명을 다음 출발점으로
+    assert first.games == 1 and len(frontier) == 4          # 남은 랭커 1명 + 그 경기 참가자 3명
     api = FakeApi({101: _game(), 102: _game()})
     second = asyncio.run(MetaCollector(api, meta_db, daily_games=100, pause=0, frontier=frontier).run(1))
     assert second.games == 1 and api.ranker_calls == 0       # 남은 출발점으로 이어 가서 랭커 목록을 다시 받지 않음
@@ -155,3 +155,52 @@ def test_prune_keeps_summaries(meta_db):
     assert [r[0] for r in meta_db.execute("SELECT DISTINCT patch FROM mt_game").fetchall()] == ["3.0"]
     # 2.0 경기는 지웠지만 요약표로 계속 조회됨
     assert "1판" in MetaStats(meta_db).character_stats("테스트맨", "2.0")
+
+
+def test_tier_ranges(meta_db):
+    from erbot.meta.tiers import parse_tier, save_cutoffs, tier_of
+
+    dia = parse_tier("다이아", meta_db, SEASON)
+    assert (dia.low, dia.high) == (5000, 6400) and "다이아몬드" in dia.label
+    up = parse_tier("메테오 이상", meta_db, SEASON)
+    assert (up.low, up.high) == (6400, None)
+    down = parse_tier("골드 이하", meta_db, SEASON)
+    assert (down.low, down.high) == (0, 3600)
+    assert "티어를 모릅니다" in parse_tier("챌린저", meta_db, SEASON)
+    assert "아직 모릅니다" in parse_tier("데미갓", meta_db, SEASON)
+    save_cutoffs(meta_db, SEASON, [{"rank": 300, "mmr": 8400}, {"rank": 1000, "mmr": 7900}])
+    demi = parse_tier("데미갓", meta_db, SEASON)
+    assert (demi.low, demi.high) == (7900, 8400)
+    mith = parse_tier("미스릴", meta_db, SEASON)
+    assert (mith.low, mith.high) == (7600, 7900)
+    assert tier_of(8500, {300: 8400, 1000: 7900}) == "이터니티" and tier_of(4179, {}) == "플래티넘"
+    # 시즌 초반: 1000위 RP가 미스릴 하한보다 낮으면 데미갓 구간이 비어 있다고 알려 줌
+    save_cutoffs(meta_db, SEASON, [{"rank": 300, "mmr": 7100}, {"rank": 1000, "mmr": 6700}])
+    assert "비어 있습니다" in parse_tier("데미갓", meta_db, SEASON)
+    assert parse_tier("미스릴 이상", meta_db, SEASON).low == 7600
+
+
+def test_tier_cutoff_table(meta_db):
+    from erbot.meta.tiers import save_cutoffs, tier_table
+    assert "아직 받아 두지 못했습니다" in tier_table(meta_db, SEASON)
+    save_cutoffs(meta_db, SEASON, [{"rank": 1, "mmr": 9100}, {"rank": 100, "mmr": 8000},
+                                   {"rank": 300, "mmr": 7149}, {"rank": 1000, "mmr": 6750}])
+    text = tier_table(meta_db, SEASON)
+    assert "다이아몬드 5,000" in text and "1위 RP 9,100" in text and "🕒" in text
+    assert "300위 RP가 7,149" in text and "지금 컷 RP 7,600(미스릴 하한)" in text
+    save_cutoffs(meta_db, SEASON, [{"rank": 300, "mmr": 8400}, {"rank": 1000, "mmr": 7900}])
+    text = tier_table(meta_db, SEASON)
+    assert "이터니티: 상위 300위 안(미스릴 이상). 지금 컷 RP 8,400" in text and "컷 RP 7,900" in text
+
+
+def test_stats_by_tier_and_final_builds(meta_db):
+    _load(meta_db, {401: "2025-03-02T15:00:00.000+0900"})   # 모든 참가자 RP 6200 = 메테오라이트 아래, 다이아몬드
+    stats = MetaStats(meta_db)
+    assert "1판" in stats.character_stats("테스트맨", tier="다이아몬드")
+    assert "기록이 없습니다" in stats.character_stats("테스트맨", tier="메테오라이트")
+    assert "기록이 없습니다" in stats.character_stats("테스트맨", min_rp=6300)
+    assert "1판" in stats.character_stats("테스트맨", min_rp=6200)
+    final = stats.builds("테스트맨", "final", "전체")
+    assert "전설 이상" in final and "시험 투척기" not in final   # 에픽 장비는 최종 장비에서 뺌
+    meta_db.execute("UPDATE gd_item SET grade = 'Legend' WHERE code = 200")
+    assert "시험 투척기" in MetaStats(meta_db).builds("테스트맨", "final", "무기")
