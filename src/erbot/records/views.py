@@ -79,7 +79,8 @@ def render_match_line(m: MatchRecord, season_id: int | None = None) -> str:
     old = " [지난 시즌]" if season_id is not None and m.season_id not in (None, season_id) else ""
     weapon = f" | 첫 무기 {m.first_items['무기']}" if m.first_items.get("무기") else ""
     return (f"{result} {m.mode}{old} {ago(m.started_at)} | {m.character}({m.weapon}) Lv.{m.level} | "
-            f"TK {m.team_kills} / K {m.kills} / A {m.assists} | 딜 {m.damage:,}{gain}{weapon}")
+            f"TK {m.team_kills} / K {m.kills} / A {m.assists} | 딜 {m.damage:,}{gain}{weapon}"
+            + (f" | 경기 #{m.game_id}" if m.game_id else ""))
 
 
 def render_matches(nickname: str, matches: list[MatchRecord], season_id: int | None = None) -> str:

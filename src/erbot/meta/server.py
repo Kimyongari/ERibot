@@ -84,6 +84,26 @@ def get_meta_ranking(sort: Literal["win", "pick", "top3", "rank", "rp"] = "win",
 
 
 @mcp.tool()
+def get_vision_stats(character: str | None = None, version: Version = None, min_rp: int | None = None,
+                     tier: str | None = None) -> str:
+    """시야 점수와 성적(순위·승률·TOP3·RP)의 관계: 평균 시야 점수, 분당 시야, 카메라 수, 순위와의 상관계수,
+    시야 점수·분당 시야 5분위별 성적, 티어별 평균 시야, 분당 시야가 높은/낮은 실험체.
+    '시야 점수 높으면 순위도 좋아?', '다이아는 시야 점수 보통 몇이야?', '루치아 시야 점수 평균'에 씁니다.
+    character로 실험체 하나만, tier·min_rp로 구간을 좁힐 수 있습니다(값은 get_character_stats와 같음).
+    경기 단위 기록으로 계산해서 오래된 패치는 없을 수 있습니다."""
+    from erbot.meta.vision import vision_stats
+
+    return _guard(vision_stats, _stats(), character, version, min_rp, tier)
+
+
+@mcp.tool()
+def list_characters() -> str:
+    """지금 게임의 실험체 전체 이름 목록. 질문에 나온 이름이 실험체인지 플레이어 닉네임인지 헷갈릴 때 먼저 봅니다.
+    이름 전체가 목록에 없으면(예: '페이블', '코렐라인 좋아') 닉네임으로 보고 records__ 도구로 찾습니다."""
+    return _guard(_stats().character_list)
+
+
+@mcp.tool()
 def get_tier_cutoffs() -> str:
     """랭크 티어 경계: 티어별 최소 RP(아이언~미스릴)와 데미갓(상위 1000위)·이터니티(상위 300위)의 지금 컷 RP,
     1위·100위 RP. '이터니티 컷 몇 점이야?', '데미갓 컷', '다이아 몇 점부터야?', '지금 1위 몇 점?'에 씁니다."""

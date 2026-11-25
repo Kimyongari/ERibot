@@ -106,7 +106,13 @@ def player_row(game_id: int, slot: int, p: dict) -> tuple:
     return (game_id, slot, p["characterNum"], p.get("bestWeapon") or 0, p["gameRank"], bool(p.get("victory")),
             p.get("mmrBefore"), p.get("mmrGain"), p.get("teamKill"), p.get("playerKill"),
             p.get("playerAssistant"), p.get("damageToPlayer"), p.get("traitFirstCore") or None,
-            items("equipFirstItemForLog"), items("equipment"))
+            items("equipFirstItemForLog"), items("equipment"), *vision(p))
+
+
+def vision(p: dict) -> tuple[int | None, int, int | None]:
+    """(시야 점수, 설치한 카메라 수, 게임에 있던 초)."""
+    cameras = (p.get("addTelephotoCamera") or 0) + (p.get("addSurveillanceCamera") or 0)
+    return p.get("viewContribution"), cameras, p.get("playTime") or p.get("duration")
 
 
 def valid_game(players: list[dict], season_id: int) -> bool:
@@ -206,8 +212,9 @@ class MetaCollector:
                 " ON CONFLICT (game_id) DO NOTHING", (game_id, season_id, patch, started, len(players)))
             self.db.executemany(
                 "INSERT INTO mt_player(game_id, slot, character, weapon, game_rank, victory, mmr_before, mmr_gain,"
-                " team_kill, kills, assists, damage, core_trait, first_items, final_items)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                " team_kill, kills, assists, damage, core_trait, first_items, final_items, view_score, cameras,"
+                " play_seconds) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                " ON CONFLICT DO NOTHING",
                 [player_row(game_id, i, p) for i, p in enumerate(players)])
         return patch
 

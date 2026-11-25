@@ -75,7 +75,9 @@ def character_info(conn: Database, name: str) -> str:
     gd = GameData(conn)
     code = next((c for c, n in gd.character_names.items() if n == name.strip()), None)
     if code is None:
-        return f"'{name}' 실험체를 찾지 못했습니다. find_entities로 이름을 확인하세요."
+        return (f"'{name}' 실험체를 찾지 못했습니다. find_entities로 이름을 확인하세요."
+                " 실험체가 아니라 플레이어 닉네임일 수 있으니"
+                " records__get_player_summary나 get_recent_matches로 찾아보세요.")
     skills = [s for s, owner in gd.skill_owner.items() if owner == code]
     repo = PatchNoteRepository(conn)
     resolution = repo.resolve(name, "character")

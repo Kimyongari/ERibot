@@ -9,6 +9,7 @@
   erbot collect [--games N]          메타 통계용 랭크 경기 수집 (하루 한도 안에서)
   erbot meta-status                  메타 수집 현황
   erbot meta-rebuild                 남아 있는 경기로 통계 요약표 다시 만들기(RP 구간 단위를 바꾼 뒤 등)
+  erbot meta-backfill [--max N]      이미 모은 경기에 시야 점수 채우기(경기당 API 1번)
   erbot stats                        저장 현황
   erbot usage [--days N] [--recent N] 봇 사용 기록(누가, 어디서, 무엇을)
   erbot bot                          디스코드 봇 실행
@@ -105,6 +106,15 @@ async def _usage(args: argparse.Namespace) -> None:
         print(report(app.conn, days=args.days, recent=args.recent, tz=KST))
 
 
+async def _meta_backfill(args: argparse.Namespace) -> None:
+    from erbot.meta.backfill import backfill_vision
+
+    async with open_app(with_agent=False) as app:
+        if app.api is None:
+            raise SystemExit("ER_API_KEY 환경변수가 필요합니다.")
+        print(await backfill_vision(app.api, app.conn, args.max))
+
+
 async def _stats(_: argparse.Namespace) -> None:
     async with open_app(with_agent=False) as app:
         for key, value in PatchNoteRepository(app.conn).counts().items():
@@ -154,6 +164,10 @@ def main() -> None:
     sub.add_parser("meta-status", help="메타 수집 현황(경기 수, 용량, 최근 실행·API 한도 대기)").set_defaults(
         func=_meta_status)
     sub.add_parser("meta-rebuild", help="경기 단위 기록으로 통계 요약표 다시 만들기").set_defaults(func=_meta_rebuild)
+
+    p = sub.add_parser("meta-backfill", help="이미 모은 경기에 시야 점수 채우기(경기당 API 1번)")
+    p.add_argument("--max", type=int, default=None, help="최대 몇 경기(기본: 전부)")
+    p.set_defaults(func=_meta_backfill)
 
     sub.add_parser("stats", help="저장 현황 (DB 연결 확인용으로도 씁니다)").set_defaults(func=_stats)
     p = sub.add_parser("usage", help="봇 사용 기록(누가, 어디서, 무엇을 물었는지)")

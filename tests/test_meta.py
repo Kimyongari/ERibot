@@ -43,7 +43,8 @@ def test_player_row_and_validation():
     p = _player(1, 1)
     row = player_row(7, 0, p)
     assert row[:6] == (7, 0, 1, 5, 1, True)
-    assert row[-2] == [200, 300, 0, 0, 0] and row[-1] == [200, 300, 0, 0, 0]
+    assert row[13] == [200, 300, 0, 0, 0] and row[14] == [200, 300, 0, 0, 0]
+    assert row[15:] == (None, 0, None)   # 시야 정보가 없는 경기
     assert "a" not in row and "p" not in row   # 닉네임은 저장하지 않음
     assert valid_game(_game(), SEASON) and not valid_game(_game()[:3], SEASON)
     bot_game = _game()
@@ -144,7 +145,10 @@ def test_stats_builds_and_ranking(meta_db):
     ranking = stats.ranking("pick", min_games=1)
     assert ranking.index("다른맨") < ranking.index("테스트맨")   # 다른맨이 더 많이 뽑힘
     assert "📊 표본: 3.0 패치 랭크 스쿼드 2경기" in text
-    assert "찾지 못했습니다" in stats.character_stats("없는맨")
+    missing = stats.character_stats("페이블")
+    # 닉네임으로 다시 찾게 안내
+    assert "실험체 이름이 아닙니다" in missing and "records__get_player_summary" in missing
+    assert stats.character_list().startswith("실험체 2명(게임 데이터 기준): 다른맨, 테스트맨")
     assert "경기 통계는 없습니다" in stats.character_stats("테스트맨", "9.9")
 
 
@@ -204,3 +208,76 @@ def test_stats_by_tier_and_final_builds(meta_db):
     assert "전설 이상" in final and "시험 투척기" not in final   # 에픽 장비는 최종 장비에서 뺌
     meta_db.execute("UPDATE gd_item SET grade = 'Legend' WHERE code = 200")
     assert "시험 투척기" in MetaStats(meta_db).builds("테스트맨", "final", "무기")
+
+
+def test_game_review(meta_db):
+    from erbot.records.game_review import GameReview
+
+    api = FakeApi({gid: _game() for gid in range(1, 36)})
+    report = asyncio.run(MetaCollector(api, meta_db, daily_games=100, pause=0).run(50))
+    refresh_summaries(meta_db, sorted(report.patches))
+    meta_db.execute("UPDATE gd_character SET name_en = 'Other' WHERE code = 2")
+    players = _game()
+    for i, p in enumerate(players):
+        p["teamNumber"] = 1 if i < 2 else 2 + i // 3
+    me = players[1]   # 다른맨, 5등
+    me.update(killer="player", killerCharacter="Other", killerWeapon="Glove", causeOfDeath="basicAttack",
+              deathsPhaseTwo=1, mmrAfter=6190, mmrGainInGame=10, mmrLossEntryCost=-20)
+    review = GameReview(meta_db)
+    text = review.render(101, players, " B ")   # 대소문자·띄어쓰기 무시
+    assert "경기 #101" in text and "3.0 패치" in text and "순위 #5" in text
+    assert "다른맨(글러브)의 기본 공격 (2페이즈 1번)" in text
+    assert "팀 딜 중 50.0%" in text and "우승 팀(테스트맨)" in text
+    assert "기준: 3.0 패치 RP 5,200~7,200 다른맨" in text and "평균 대비 +0%" in text
+    assert "첫 무기: 시험 공 → 채택 2위(14.3%" in text and "많이 쓰는 것: 시험 투척기 85.7%" in text
+    assert "핵심 증강: 시험 특성 → 채택 1위" in text and "첫 머리" not in text
+    assert "RP 6,200(다이아몬드) → 6,190 (-10: 경기 점수 +10, 입장료 -20)" in text
+    assert "a" not in [line.split()[0] for line in text.splitlines() if line]   # 다른 닉네임은 안 씀
+    assert "닉네임이 필요" in review.render(101, players, None)
+    assert "닉네임이 없습니다" in review.render(101, players, "없는사람")
+    assert "찾지 못했습니다" in review.render(999, [], "b")
+    normal = [dict(p, matchingMode=2) for p in players]
+    assert "메타 통계와는 비교하지 않습니다" in review.render(101, normal, "b")
+
+
+def _with_vision(game: list[dict]) -> list[dict]:
+    for p in game:   # 순위가 좋을수록 시야가 높고, 오래 살아남음
+        p.update(viewContribution=40 - p["gameRank"] * 4, playTime=1400 - p["gameRank"] * 100,
+                 addTelephotoCamera=10)
+    return game
+
+
+def test_backfill_vision(meta_db):
+    from erbot.meta.backfill import UNAVAILABLE, backfill_vision
+
+    asyncio.run(MetaCollector(FakeApi({1: _game(), 2: _game()}), meta_db, daily_games=10, pause=0).run(5))
+    assert meta_db.execute("SELECT count(*) FROM mt_player WHERE view_score IS NULL").fetchone()[0] == 16
+    shuffled = _with_vision(_game())[::-1]   # 참가자 순서가 달라도 같은 사람을 찾음
+    api = FakeApi({1: shuffled}, fail_first=1)
+    api.games[2] = []   # 받지 못한 경기
+    report = asyncio.run(backfill_vision(api, meta_db, backoff_first=0, backoff_max=0))
+    assert (report.games, report.players, report.missing, report.rate_limits) == (1, 8, 1, 1)
+    rows = meta_db.execute("SELECT game_rank, view_score, cameras, play_seconds FROM mt_player"
+                           " WHERE game_id = 1 ORDER BY slot").fetchall()
+    assert [tuple(r) for r in rows[:2]] == [(1, 36, 10, 1300), (5, 20, 10, 900)]
+    missing = meta_db.execute("SELECT DISTINCT view_score FROM mt_player WHERE game_id = 2").fetchall()
+    assert missing[0][0] == UNAVAILABLE
+    again = asyncio.run(backfill_vision(api, meta_db))   # 다 채웠거나 못 받은 경기는 다시 받지 않음
+    assert again.calls == 0
+
+
+def test_vision_stats(meta_db):
+    from erbot.meta.vision import vision_stats
+
+    api = FakeApi({gid: _with_vision(_game()) for gid in range(1, 36)})
+    report = asyncio.run(MetaCollector(api, meta_db, daily_games=100, pause=0).run(50))
+    refresh_summaries(meta_db, sorted(report.patches))
+    stats = MetaStats(meta_db)
+    text = vision_stats(stats)
+    assert "플레이어 기록 280개(경기 35판" in text and "순위와의 상관계수: 시야 점수 -1.00" in text
+    assert "[시야 점수 5분위" in text and "[분당 시야 5분위" in text and "다이아몬드: 시야 점수" in text
+    assert "주의: 시야 점수는 오래 살아남을수록" in text
+    one = vision_stats(stats, character="테스트맨")
+    assert "테스트맨 시야 점수와 성적" in one and "구간별 비교는 하지 않습니다" in one   # 35개라 분위 비교 안 함
+    assert "기록이 없습니다" in vision_stats(stats, tier="골드")
+    assert "실험체 이름이 아닙니다" in vision_stats(stats, character="없는맨")

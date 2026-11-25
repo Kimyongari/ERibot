@@ -172,6 +172,16 @@ class RecordsService:
         self.conn = conn
         self._user_ids: dict[str, tuple[str, float]] = {}
 
+    async def game_feedback(self, game_id: int, nickname: str | None) -> str:
+        """경기 번호 하나로 피드백 근거(내 기록, 같은 판 비교, 같은 실험체 평균, 빌드 선택). API 호출 1번."""
+        from erbot.records.game_review import GameReview
+
+        try:
+            players = await self.api.game(game_id)
+        except ErApiNotFound:
+            players = []
+        return GameReview(self.conn).render(game_id, players, nickname)
+
     async def _user_id(self, nickname: str) -> str:
         key = nickname.strip()
         cached = self._user_ids.get(key)
