@@ -8,6 +8,7 @@
 
 import io
 import logging
+import time
 from typing import TYPE_CHECKING
 
 import discord
@@ -15,6 +16,7 @@ from discord import app_commands
 
 from erbot.common.er_api import ErApiError
 from erbot.discord_bot.messages import CARD_FILENAME, report_embed, split_message
+from erbot.discord_bot.usage import event_from
 from erbot.records.card import FontNotFound, render_report_card
 from erbot.records.service import PlayerNotFound
 
@@ -38,27 +40,39 @@ def register_commands(bot: "ErBot") -> None:
     @app_commands.describe(question="예) 이번 패치 미르카 뭐 바뀌었어?")
     async def ask(interaction: discord.Interaction, question: str) -> None:
         await interaction.response.defer(thinking=True)
-        text = await bot.ask((interaction.channel_id, interaction.user.id), interaction.user.id, question)
+        text = await bot.ask((interaction.channel_id, interaction.user.id), event_from(interaction, "ask", question))
         await _send_chunks(interaction, f"> {question}\n{text}")
 
     @tree.command(name="전적", description="닉네임의 이번 시즌 랭크와 최근 20게임 (LLM 없이 바로)")
     @app_commands.rename(nickname="닉네임", public="공개")
     @app_commands.describe(nickname="게임 안 닉네임 그대로", public="켜면 채널 모두가 볼 수 있어요 (기본: 나만 보기)")
     async def record(interaction: discord.Interaction, nickname: str, public: bool = False) -> None:
+        event = event_from(interaction, "record", nickname)
+        start = time.monotonic()
+        try:
+            event.status = await _record(interaction, nickname, public)
+        except Exception:
+            event.status = "error"
+            raise
+        finally:
+            event.ms = round((time.monotonic() - start) * 1000)
+            bot.usage.record(event)
+
+    async def _record(interaction: discord.Interaction, nickname: str, public: bool) -> str:
         await interaction.response.defer(thinking=True, ephemeral=not public)
         records = bot.app.records
         if records is None:
             await interaction.followup.send("전적 기능이 꺼져 있어요(ER_API_KEY 필요).", ephemeral=True)
-            return
+            return "disabled"
         try:
             report = await records.report(nickname, 20)
         except PlayerNotFound:
             await interaction.followup.send(
                 f"'{nickname}' 닉네임을 찾지 못했어요. 게임 안 표기와 똑같은지 확인해 주세요.", ephemeral=True)
-            return
+            return "not_found"
         except ErApiError:
             await interaction.followup.send("전적 서버가 잠시 응답하지 않아요. 조금 뒤 다시 해 주세요.", ephemeral=True)
-            return
+            return "api_error"
         card = None
         if report.matches:
             try:
@@ -70,3 +84,4 @@ def register_commands(bot: "ErBot") -> None:
             await interaction.followup.send(embed=embed, file=card, ephemeral=not public)
         else:
             await interaction.followup.send(embed=embed, ephemeral=not public)
+        return "ok"

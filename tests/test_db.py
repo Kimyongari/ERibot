@@ -15,7 +15,7 @@ def test_tables_are_created_in_the_connection_schema(conn):
     assert conn.execute("SELECT current_schema()").fetchone()[0] == conn.schema
     tables = conn.execute(
         "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = %s", (conn.schema,)).fetchone()[0]
-    assert tables == 19   # gd_ 7, pn_ 6, mt_ 6
+    assert tables == 20   # gd_ 7, pn_ 6, mt_ 6, bot_ 1
     # search_path는 접속 옵션이라 RESET을 해도 DB 기본값(ag_catalog가 맨 앞)으로 돌아가지 않습니다
     conn.execute("RESET search_path")
     assert conn.execute("SELECT current_schema()").fetchone()[0] == conn.schema

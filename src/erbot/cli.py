@@ -10,6 +10,7 @@
   erbot meta-status                  메타 수집 현황
   erbot meta-rebuild                 남아 있는 경기로 통계 요약표 다시 만들기(RP 구간 단위를 바꾼 뒤 등)
   erbot stats                        저장 현황
+  erbot usage [--days N] [--recent N] 봇 사용 기록(누가, 어디서, 무엇을)
   erbot bot                          디스코드 봇 실행
 """
 
@@ -97,6 +98,13 @@ async def _meta_rebuild(_: argparse.Namespace) -> None:
         print(f"요약표를 다시 만든 패치 수: {refresh_summaries(app.conn)}")
 
 
+async def _usage(args: argparse.Namespace) -> None:
+    from erbot.discord_bot.usage import report
+
+    async with open_app(with_agent=False) as app:
+        print(report(app.conn, days=args.days, recent=args.recent, tz=KST))
+
+
 async def _stats(_: argparse.Namespace) -> None:
     async with open_app(with_agent=False) as app:
         for key, value in PatchNoteRepository(app.conn).counts().items():
@@ -148,6 +156,10 @@ def main() -> None:
     sub.add_parser("meta-rebuild", help="경기 단위 기록으로 통계 요약표 다시 만들기").set_defaults(func=_meta_rebuild)
 
     sub.add_parser("stats", help="저장 현황 (DB 연결 확인용으로도 씁니다)").set_defaults(func=_stats)
+    p = sub.add_parser("usage", help="봇 사용 기록(누가, 어디서, 무엇을 물었는지)")
+    p.add_argument("--days", type=int, default=7, help="최근 며칠(기본 7)")
+    p.add_argument("--recent", type=int, default=20, help="최근 기록 몇 건을 함께 볼지(기본 20)")
+    p.set_defaults(func=_usage)
     sub.add_parser("bot", help="디스코드 봇 실행").set_defaults(func=_bot)
 
     args = parser.parse_args()
