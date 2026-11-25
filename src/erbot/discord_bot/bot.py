@@ -32,6 +32,7 @@ class ErBot(commands.Bot):
         self.app = app
         self.memory = ConversationMemory()
         self._last_question: dict[int, float] = {}
+        self._meta_frontier = None   # 메타 수집 출발점(실행 사이에 이어 씀, 메모리에만)
 
     async def setup_hook(self) -> None:
         register_commands(self)
@@ -54,12 +55,16 @@ class ErBot(commands.Bot):
 
     @tasks.loop(hours=1)
     async def meta_collect(self) -> None:
+        from erbot.meta.collector import Frontier
         from erbot.meta.service import collect_once
 
         s = self.app.settings
+        if self._meta_frontier is None:
+            self._meta_frontier = Frontier()
         try:
             await collect_once(self.app.api, self.app.conn, max_games=max(50, s.meta_daily_games // 16),
-                               daily_games=s.meta_daily_games, keep_patches=s.meta_keep_patches)
+                               daily_games=s.meta_daily_games, keep_patches=s.meta_keep_patches,
+                               frontier=self._meta_frontier)
         except Exception:
             log.exception("메타 수집 실패")
 

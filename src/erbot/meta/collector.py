@@ -2,12 +2,14 @@
 
 ER Open API에는 '실험체 전체 승률' 같은 집계 API가 없어서, 경기를 표본으로 모아 직접 집계합니다.
 
-흐름 (경기 1건에 호출 약 1.2~1.4번)
-  1) 상위 랭커 목록(출발점) -> 닉네임
+흐름 (경기 1건에 호출 약 2번)
+  1) 출발점 닉네임: 지난 실행에서 넓혀 둔 출발점(Frontier)을 먼저 쓰고, 다 떨어지면 상위 랭커에서 몇 명씩 뽑음
   2) 닉네임 -> 임시 userId -> 최근 경기 목록 한 쪽(10경기)에서 이번 시즌 랭크 스쿼드 경기 ID
   3) 경기 상세 1번 = 참가자 전원 기록 -> 필요한 칸만 저장
   4) 그 경기 참가자 몇 명을 다음 출발점으로 (상위 랭커에 치우치지 않도록 표본을 넓힘)
 
+- 상위 랭커의 최근 경기는 이미 모아 둔 경우가 많아서, 매번 랭커 목록 전체를 훑으면 호출만 쓰고 새 경기를
+  못 찾습니다. 그래서 출발점을 실행 사이에 이어 쓰고, 최근에 들른 사람은 한동안 다시 들르지 않습니다.
 - 닉네임과 userId는 메모리에서만 쓰고 저장하지 않습니다(약관: 개인 식별 정보 비공개).
 - 하루 수집량(기본 3,000경기)을 넘지 않습니다. 날짜는 한국 시간 기준.
 - 429/403(API 한도)을 받아도 멈추지 않습니다. 5분 쉬고 같은 요청부터 다시 하며, 계속 막히면 쉬는 시간을
@@ -19,6 +21,7 @@ import asyncio
 import logging
 import random
 import re
+import time
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -35,6 +38,9 @@ PATCH_HOUR_KST = 12        # 패치 당일 정오(점검 종료 무렵)부터 �
 EXPAND_PER_GAME = 3        # 경기 하나에서 다음 출발점으로 쓸 참가자 수
 BACKOFF_FIRST = 300        # API 한도에 걸리면 처음 쉬는 시간(초)
 BACKOFF_MAX = 3600
+RANKER_BATCH = 20          # 출발점이 떨어졌을 때 상위 랭커에서 한 번에 꺼내 쓰는 수
+FRONTIER_MAX = 5000        # 메모리에 들고 있는 출발점 최대 수
+REVISIT_SECONDS = 6 * 3600 # 한 번 들른 사람은 이 시간 동안 다시 들르지 않음(새 경기가 쌓일 때까지)
 _BASE_VERSION = re.compile(r"^\d+\.\d+(?:\.\d+)?")
 
 
@@ -110,11 +116,47 @@ def valid_game(players: list[dict], season_id: int) -> bool:
             and first.get("seasonId") == season_id and not any(p.get("botAdded") for p in players))
 
 
+class Frontier:
+    """다음에 들를 닉네임과 최근에 들른 닉네임. 봇 프로세스 메모리에만 있고 DB에는 남기지 않습니다."""
+
+    def __init__(self, *, max_size: int = FRONTIER_MAX, revisit_seconds: float = REVISIT_SECONDS,
+                 clock=time.monotonic) -> None:
+        self.queue: deque[str] = deque(maxlen=max_size)
+        self.visited: dict[str, float] = {}
+        self.revisit_seconds = revisit_seconds
+        self.clock = clock
+
+    def __len__(self) -> int:
+        return len(self.queue)
+
+    def add(self, nicknames) -> None:
+        self.queue.extend(n for n in nicknames if n)
+
+    def recently_visited(self, nickname: str) -> bool:
+        at = self.visited.get(nickname)
+        return at is not None and self.clock() - at < self.revisit_seconds
+
+    def mark(self, nickname: str) -> None:
+        now = self.clock()
+        self.visited[nickname] = now
+        if len(self.visited) > 4 * FRONTIER_MAX:   # 오래된 방문 기록 정리
+            self.visited = {n: t for n, t in self.visited.items() if now - t < self.revisit_seconds}
+
+    def pop(self) -> str | None:
+        while self.queue:
+            nickname = self.queue.popleft()
+            if not self.recently_visited(nickname):
+                return nickname
+        return None
+
+
 class MetaCollector:
     def __init__(self, api: ErApiClient, db: Database, *, daily_games: int = 3000, pause: float = 0.4,
-                 backoff_first: float = BACKOFF_FIRST, backoff_max: float = BACKOFF_MAX) -> None:
+                 backoff_first: float = BACKOFF_FIRST, backoff_max: float = BACKOFF_MAX,
+                 frontier: Frontier | None = None) -> None:
         self.api = api
         self.db = db
+        self.frontier = frontier if frontier is not None else Frontier()
         self.backoff_first = backoff_first
         self.backoff_max = backoff_max
         self.daily_games = daily_games
@@ -201,21 +243,26 @@ class MetaCollector:
         season_id = season["season_id"]
         calendar = PatchCalendar(self.db)
 
-        seeds = [r.get("nickname") for r in await self._call(report, self.api.top_rankers, season_id)]
-        random.shuffle(seeds)
-        frontier: deque[str] = deque(n for n in seeds if n)
-        seen_users: set[str] = set()
+        frontier = self.frontier
+        rankers: list[str] | None = None   # 출발점이 떨어졌을 때만 받아 옴
         queue: deque[int] = deque()
 
         while report.games < remaining:
             if not queue:
-                if not frontier:
-                    report.message = "더 넓힐 출발점이 없음"
-                    break
-                nickname = frontier.popleft()
-                if nickname in seen_users:
+                nickname = frontier.pop()
+                if nickname is None:
+                    if rankers is None:
+                        rankers = [r.get("nickname") for r in await self._call(report, self.api.top_rankers,
+                                                                                season_id)]
+                        rankers = [n for n in rankers if n and not frontier.recently_visited(n)]
+                        random.shuffle(rankers)
+                    if not rankers:
+                        report.message = "더 넓힐 출발점이 없음"
+                        break
+                    frontier.add(rankers[:RANKER_BATCH])
+                    del rankers[:RANKER_BATCH]
                     continue
-                seen_users.add(nickname)
+                frontier.mark(nickname)
                 try:
                     uid = await self._call(report, self.api.user_id, nickname)
                     games, _ = await self._call(report, self.api.user_games, uid)
@@ -238,8 +285,9 @@ class MetaCollector:
             # 참가자 몇 명을 다음 출발점으로 (닉네임은 메모리에서만)
             others = [p.get("nickname") for p in players if p.get("nickname")]
             random.shuffle(others)
-            frontier.extend(others[:EXPAND_PER_GAME])
+            frontier.add(others[:EXPAND_PER_GAME])
             if report.games % 50 == 0:
-                log.info("메타 수집 진행: %d/%d경기, 호출 %d", report.games, remaining, report.calls)
+                log.info("메타 수집 진행: %d/%d경기, 호출 %d, 출발점 %d", report.games, remaining, report.calls,
+                         len(frontier))
         if report.games >= remaining and self.collected_today() >= self.daily_games:
             report.status = "budget"
