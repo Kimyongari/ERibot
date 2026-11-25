@@ -13,11 +13,13 @@ def test_record_and_report(conn):
                           prompt_tokens=1000, cached_tokens=900, completion_tokens=100, ms=2500))
     log.record(UsageEvent("record", 2, "bob", 10, "투기장", 100, "닉네임", status="not_found", ms=300))
     log.record(UsageEvent("dm", 1, "alice", input="긴 질문 " * 40))
+    conn.execute("UPDATE bot_usage SET at = now() - interval '1 hour'")
+    log.record(UsageEvent("ask", 3, "carol", 10, "다락방", 100, "이름 바뀐 뒤"))   # 같은 서버, 새 이름
     text = report(conn, days=7, recent=5)
-    assert "전체 3건, 사용자 2명, 서버 1곳" in text
-    assert "/질문 1건(평균 2.5초)" in text and "/전적 1건" in text and "not_found 1" in text
+    assert "전체 4건, 사용자 3명, 서버 1곳" in text
+    assert "/질문 2건" in text and "/전적 1건" in text and "not_found 1" in text
     assert "캐시 90%" in text and "meta__get_character_stats 1" in text
-    assert "- 투기장: 2건, 2명" in text and "- (DM): 1건, 1명" in text
+    assert "- 다락방: 3건, 3명" in text and "투기장:" not in text and "- (DM): 1건, 1명" in text
     assert "- alice: 2건" in text and "…" in text
 
 

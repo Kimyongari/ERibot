@@ -101,12 +101,14 @@ def report(db: Database, days: int = 7, recent: int = 20, tz=None) -> str:
                               f" FROM bot_usage WHERE {since} GROUP BY 1 ORDER BY 1", p).fetchall():
         out.append(f"- {d:%m-%d} {n}건, {u}명")
     out.append("\n서버별")
-    for g, n, u in db.execute(f"SELECT COALESCE(guild_name, '(DM)'), count(*), count(DISTINCT user_id)"
-                              f" FROM bot_usage WHERE {since} GROUP BY 1 ORDER BY 2 DESC", p).fetchall():
+    # 서버 이름은 바뀔 수 있어서 ID로 묶고, 가장 최근 이름을 보여 줌
+    for g, n, u in db.execute(
+            f"SELECT COALESCE((array_agg(guild_name ORDER BY at DESC))[1], '(DM)'), count(*), count(DISTINCT user_id)"
+            f" FROM bot_usage WHERE {since} GROUP BY guild_id ORDER BY 2 DESC", p).fetchall():
         out.append(f"- {g}: {n}건, {u}명")
     out.append("\n사용자별(상위 10)")
     for name, n, last in db.execute(
-            f"SELECT max(user_name), count(*), max(at) FROM bot_usage WHERE {since}"
+            f"SELECT (array_agg(user_name ORDER BY at DESC))[1], count(*), max(at) FROM bot_usage WHERE {since}"
             " GROUP BY user_id ORDER BY count(*) DESC LIMIT 10", p).fetchall():
         out.append(f"- {name}: {n}건 (마지막 {last.astimezone(tz):%m-%d %H:%M})")
     tools = db.execute(f"SELECT t, count(*) FROM bot_usage, unnest(tools) t WHERE {since}"
