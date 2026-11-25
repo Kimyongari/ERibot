@@ -160,6 +160,11 @@ class MetaStats:
                 f"기준값: 승률 12.5%, TOP3 37.5%, 평균 #4.5")
 
     # --- 이름 -------------------------------------------------------------
+    def character_list(self) -> str:
+        names = sorted(set(self.gd.character_names.values()))
+        return (f"실험체 {len(names)}명(게임 데이터 기준): {', '.join(names)}\n"
+                "이 목록에 이름 전체가 없으면 실험체가 아니라 플레이어 닉네임일 가능성이 큽니다.")
+
     def character(self, name: str) -> tuple[int, str] | str:
         q = re.sub(r"\s+", "", name)
         names = self.gd.character_names
@@ -171,7 +176,8 @@ class MetaStats:
             return partial[0]
         if partial:
             return f"'{name}'에 맞는 실험체가 여럿입니다: {', '.join(n for _, n in partial[:8])}"
-        return f"'{name}' 실험체를 찾지 못했습니다."
+        return (f"'{name}'은(는) 실험체 이름이 아닙니다(전체 목록은 meta__list_characters)."
+                " 플레이어 닉네임일 수 있으니 records__get_player_summary나 get_recent_matches로 찾아보세요.")
 
     @staticmethod
     def weapon(name: str | None) -> int | None | str:

@@ -161,6 +161,10 @@ CREATE TABLE IF NOT EXISTS mt_player (
     PRIMARY KEY (game_id, slot)
 );
 CREATE INDEX IF NOT EXISTS mt_player_character ON mt_player(character);
+-- 시야(2026-11-25 추가). 그 전에 모은 경기는 `erbot meta-backfill`로 채우고, 경기를 못 받으면 -1
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS view_score INTEGER;     -- 시야 점수(API viewContribution)
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS cameras SMALLINT;       -- 설치한 카메라 수
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS play_seconds INTEGER;   -- 그 플레이어가 게임에 있던 시간
 -- 요약표: 패치 x 실험체 x 무기 x RP 구간(1000 단위, 모르면 -1)
 CREATE TABLE IF NOT EXISTS mt_char_summary (
     patch        TEXT NOT NULL,
