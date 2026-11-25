@@ -29,6 +29,7 @@ from datetime import datetime, timedelta, timezone
 from erbot.common.db import Database
 from erbot.common.er_api import ErApiClient, ErApiError, ErApiNotFound, ErApiRateLimited
 from erbot.gamedata.repository import GameData
+from erbot.meta.tiers import save_cutoffs
 
 log = logging.getLogger(__name__)
 KST = timezone(timedelta(hours=9))
@@ -231,6 +232,20 @@ class MetaCollector:
             self.db.execute("SELECT pg_advisory_unlock(%s)", (COLLECT_LOCK,))
         return report
 
+    async def _rankers(self, report: CollectReport, season_id: int) -> list[str]:
+        """상위 랭커 목록을 받아 데미갓·이터니티 경계 RP를 갱신하고, 아직 안 들른 닉네임을 섞어 돌려줍니다."""
+        top = await self._call(report, self.api.top_rankers, season_id)
+        save_cutoffs(self.db, season_id, top)
+        names = [r.get("nickname") for r in top]
+        names = [n for n in names if n and not self.frontier.recently_visited(n)]
+        random.shuffle(names)
+        return names
+
+    def _cutoffs_stale(self, season_id: int) -> bool:
+        row = self.db.execute("SELECT min(updated_at) > now() - interval '50 minutes' FROM mt_tier_cutoff"
+                              " WHERE season_id = %s", (season_id,)).fetchone()
+        return not row[0]
+
     async def _run(self, report: CollectReport, max_games: int) -> None:
         remaining = min(max_games, self.daily_games - self.collected_today())
         if remaining <= 0:
@@ -244,7 +259,8 @@ class MetaCollector:
         calendar = PatchCalendar(self.db)
 
         frontier = self.frontier
-        rankers: list[str] | None = None   # 출발점이 떨어졌을 때만 받아 옴
+        # 출발점이 떨어졌을 때만 받아 옴. 티어 경계는 매 실행(1시간마다) 새로 받음(호출 1번)
+        rankers: list[str] | None = await self._rankers(report, season_id) if self._cutoffs_stale(season_id) else None
         queue: deque[int] = deque()
 
         while report.games < remaining:
@@ -252,10 +268,7 @@ class MetaCollector:
                 nickname = frontier.pop()
                 if nickname is None:
                     if rankers is None:
-                        rankers = [r.get("nickname") for r in await self._call(report, self.api.top_rankers,
-                                                                                season_id)]
-                        rankers = [n for n in rankers if n and not frontier.recently_visited(n)]
-                        random.shuffle(rankers)
+                        rankers = await self._rankers(report, season_id)
                     if not rankers:
                         report.message = "더 넓힐 출발점이 없음"
                         break

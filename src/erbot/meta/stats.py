@@ -12,11 +12,15 @@ from erbot.common.db import Database
 from erbot.gamedata.constants import MASTERY_KO
 from erbot.gamedata.repository import GameData
 from erbot.meta.collector import KST, PatchCalendar
+from erbot.meta.tiers import RP_BUCKET, parse_tier, tier_table
 
 SLOTS = {0: "무기", 1: "옷", 2: "머리", 3: "팔", 4: "다리"}
 SLOT_ALIASES = {"무기": 0, "weapon": 0, "옷": 1, "chest": 1, "머리": 2, "head": 2, "팔": 3, "arm": 3,
                 "다리": 4, "leg": 4}
-KIND_KO = {"first": "칸별 첫 장비(처음 낀 에픽 이상)", "final": "최종 장비", "trait": "핵심 증강"}
+KIND_KO = {"first": "칸별 첫 장비(처음 낀 에픽 이상)", "final": "최종 장비(전설 이상 완성 장비만)",
+           "trait": "핵심 증강"}
+# 최종 장비는 탈락한 순간의 장비라, 일찍 탈락한 판의 중간 장비(에픽 등)가 섞이면 '승률 0%대 장비'처럼 보입니다.
+FINAL_GRADES = ("Legend", "Mythic")
 BASE_WIN, BASE_TOP3, BASE_RANK = 0.125, 0.375, 4.5
 MIN_GAMES = 30          # 이보다 적으면 순위·비교에서 빼고 "표본 적음"이라고 씀
 DEFAULT_PLAYERS = 22    # 경기당 평균 참가자(경기 단위 기록이 없을 때만 씀)
@@ -36,6 +40,7 @@ class Scope:
     patches: list[str]
     label: str
     min_bucket: int
+    max_bucket: int | None   # 이 값 미만(없으면 끝까지)
     rp_label: str
 
 
@@ -104,7 +109,7 @@ class MetaStats:
         first = PatchCalendar(self.db).at(when)
         return [p for p in all_patches if version_key(p) >= version_key(first)]
 
-    def scope(self, version: str | None, min_rp: int | None) -> Scope | str:
+    def scope(self, version: str | None, min_rp: int | None, tier: str | None = None) -> Scope | str:
         patches = self.patches()
         if not patches:
             return "아직 모인 경기 통계가 없습니다(수집을 시작한 직후일 수 있어요)."
@@ -119,9 +124,25 @@ class MetaStats:
             if base not in patches:
                 return f"{base} 패치의 경기 통계는 없습니다. 모인 패치: {', '.join(patches)}"
             chosen, label = [base], f"{base} 패치"
-        bucket = (min_rp // 1000 * 1000) if min_rp else -1
-        rp_label = f"RP {bucket:,} 이상" if min_rp else "전체 RP"
-        return Scope(chosen, label, bucket, rp_label)
+        low, high, labels = -1, None, []
+        if tier:
+            season = self.gd.current_season()
+            rng = parse_tier(tier, self.db, season["season_id"] if season else None)
+            if isinstance(rng, str):
+                return rng
+            low_b, high = rng.bucket_bounds()
+            low = low_b   # 티어를 걸면 RP를 모르는 기록(-1)은 뺌
+            labels.append(rng.label)
+        if min_rp:
+            low = max(low, min_rp // RP_BUCKET * RP_BUCKET)
+            labels.append(f"RP {min_rp // RP_BUCKET * RP_BUCKET:,} 이상")
+        if high is not None and low >= high:
+            return f"조건({', '.join(labels)})에 맞는 RP 구간이 없습니다."
+        return Scope(chosen, label, low, high, ", ".join(labels) or "전체 RP")
+
+    def tier_cutoffs(self) -> str:
+        season = self.gd.current_season()
+        return tier_table(self.db, season["season_id"] if season else None)
 
     def _games_in(self, scope: Scope) -> tuple[int, float]:
         """(경기 수, 경기당 평균 참가자). 경기 단위 기록이 있으면 그걸로, 없으면 참가자 수로 추정."""
@@ -160,25 +181,27 @@ class MetaStats:
         return code if code is not None else f"'{name}' 무기군을 모릅니다. 가능한 값: {', '.join(_WEAPON_BY_KO)}"
 
     # --- 1. 실험체 성적 -----------------------------------------------------
-    def _char_rows(self, patches: list[str], bucket: int, character: int | None = None):
+    def _char_rows(self, patches: list[str], bucket: int, high: int | None = None, character: int | None = None):
         sql = ("SELECT character, weapon, sum(games) games, sum(wins) wins, sum(top3) top3, sum(rank_sum) rank_sum,"
                " sum(tk_sum) tk_sum, sum(damage_sum) damage_sum, sum(rp_gain_sum) rp_gain_sum,"
-               " sum(rp_gain_n) rp_gain_n FROM mt_char_summary WHERE patch = ANY(%s) AND rp_bucket >= %s")
-        params: list = [patches, bucket]
+               " sum(rp_gain_n) rp_gain_n FROM mt_char_summary WHERE patch = ANY(%s) AND rp_bucket >= %s"
+               " AND rp_bucket < %s")
+        params: list = [patches, bucket, high if high is not None else 1 << 30]
         if character is not None:
             sql += " AND character = %s"
             params.append(character)
         return self.db.execute(sql + " GROUP BY character, weapon", params).fetchall()
 
-    def character_stats(self, name: str, version: str | None = None, min_rp: int | None = None) -> str:
-        scope = self.scope(version, min_rp)
+    def character_stats(self, name: str, version: str | None = None, min_rp: int | None = None,
+                        tier: str | None = None) -> str:
+        scope = self.scope(version, min_rp, tier)
         if isinstance(scope, str):
             return scope
         found = self.character(name)
         if isinstance(found, str):
             return found
         code, cname = found
-        all_rows = self._char_rows(scope.patches, scope.min_bucket)
+        all_rows = self._char_rows(scope.patches, scope.min_bucket, scope.max_bucket)
         picks_total = sum(r["games"] for r in all_rows)
         mine = [r for r in all_rows if r["character"] == code]
         total = Totals()
@@ -214,7 +237,7 @@ class MetaStats:
         if len(scope.patches) == 1 and (i := all_patches.index(scope.patches[0])) > 0:
             prev_patch = all_patches[i - 1]
             prev = Totals()
-            for r in self._char_rows([prev_patch], scope.min_bucket, code):
+            for r in self._char_rows([prev_patch], scope.min_bucket, scope.max_bucket, code):
                 prev.add(r)
             if prev.games >= MIN_GAMES and total.games >= MIN_GAMES:
                 out.append(f"- 직전 {prev_patch} 패치: {prev.line()}"
@@ -228,8 +251,8 @@ class MetaStats:
         return self.gd.trait_name(code) if kind == "trait" else self.gd.item_name(code)
 
     def builds(self, name: str, kind: str = "first", slot: str | None = "무기", version: str | None = None,
-               min_rp: int | None = None, weapon: str | None = None, limit: int = 8) -> str:
-        scope = self.scope(version, min_rp)
+               min_rp: int | None = None, weapon: str | None = None, limit: int = 8, tier: str | None = None) -> str:
+        scope = self.scope(version, min_rp, tier)
         if isinstance(scope, str):
             return scope
         found = self.character(name)
@@ -248,8 +271,9 @@ class MetaStats:
             if slot not in SLOT_ALIASES:
                 return f"장비 칸은 {', '.join(SLOTS.values())} 또는 '전체'로 주세요."
             slots = [SLOT_ALIASES[slot]]
-        base_sql = " WHERE patch = ANY(%s) AND rp_bucket >= %s AND character = %s"
-        params: list = [scope.patches, scope.min_bucket, code]
+        base_sql = " WHERE patch = ANY(%s) AND rp_bucket >= %s AND rp_bucket < %s AND character = %s"
+        params: list = [scope.patches, scope.min_bucket,
+                        scope.max_bucket if scope.max_bucket is not None else 1 << 30, code]
         if wcode is not None:
             base_sql += " AND weapon = %s"
             params.append(wcode)
@@ -259,12 +283,17 @@ class MetaStats:
             return f"{cname}: {scope.label}, {scope.rp_label} 표본에 기록이 없습니다.\n{self.footer(scope)}"
         wlabel = f" · {MASTERY_KO.get(wcode)}" if wcode else ""
         out = [f"{cname}{wlabel} {KIND_KO[kind]} ({scope.label}, {scope.rp_label}, {char_games:,}판 중)"]
+        if kind == "final":
+            out.append("  (일찍 탈락해 그 칸에 완성 장비가 없던 판은 빠지므로 칸별 채택률 합이 100%보다 작습니다)")
+        grade_sql = (" AND code IN (SELECT code FROM gd_item WHERE grade = ANY(%s))" if kind == "final" else "")
+        grade_params = [list(FINAL_GRADES)] if kind == "final" else []
         per_slot = limit if len(slots) == 1 else 3
         for s in slots:
             rows = self.db.execute(
                 "SELECT code, sum(games) games, sum(wins) wins, sum(top3) top3, sum(rank_sum) rank_sum"
-                " FROM mt_build_summary" + base_sql + " AND kind = %s AND slot = %s"
-                " GROUP BY code ORDER BY sum(games) DESC LIMIT %s", [*params, kind, s, per_slot]).fetchall()
+                " FROM mt_build_summary" + base_sql + " AND kind = %s AND slot = %s" + grade_sql +
+                " GROUP BY code ORDER BY sum(games) DESC LIMIT %s",
+                [*params, kind, s, *grade_params, per_slot]).fetchall()
             if kind != "trait":
                 out.append(f"[{SLOTS[s]}]")
             if not rows:
@@ -280,14 +309,14 @@ class MetaStats:
     # --- 3. 순위 ----------------------------------------------------------
     def ranking(self, sort: str = "win", weapon: str | None = None, version: str | None = None,
                 min_rp: int | None = None, by_weapon: bool = True, min_games: int = MIN_GAMES,
-                limit: int = 15) -> str:
-        scope = self.scope(version, min_rp)
+                limit: int = 15, tier: str | None = None) -> str:
+        scope = self.scope(version, min_rp, tier)
         if isinstance(scope, str):
             return scope
         wcode = self.weapon(weapon)
         if isinstance(wcode, str):
             return wcode
-        rows = self._char_rows(scope.patches, scope.min_bucket)
+        rows = self._char_rows(scope.patches, scope.min_bucket, scope.max_bucket)
         picks_total = sum(r["games"] for r in rows) or 1
         groups: dict[tuple, Totals] = {}
         for r in rows:
