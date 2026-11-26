@@ -3,6 +3,7 @@
 이름 사전(게임 데이터의 한국어 이름)과 먼저 맞춰 보고, 맞는 이름이 없을 때만 카테고리로 판단합니다.
 """
 
+import re
 from dataclasses import dataclass, field
 
 from erbot.patchnotes.parser import Block, Line
@@ -96,6 +97,17 @@ def _ref(kind: str, name: str, d: EntityDictionary) -> EntityRef:
     return EntityRef(kind, name, code)
 
 
+_NEW_CHARACTER = re.compile(r"신규 실험체\s*[-:–]\s*(?P<name>\S+)")
+
+
+def new_character(block: Block, d: EntityDictionary) -> str | None:
+    for title in (block.category, block.section, block.heading):
+        m = _NEW_CHARACTER.search(title or "")
+        if m and m.group("name") in d.characters:
+            return m.group("name")
+    return None
+
+
 def classify_line(block: Block, line: Line, d: EntityDictionary) -> tuple[EntityRef, str, str]:
     """(엔티티, 세부 대상, 변경 텍스트)."""
     cat, head, path, text = block.category, block.heading, line.path, line.text
@@ -105,6 +117,9 @@ def classify_line(block: Block, line: Line, d: EntityDictionary) -> tuple[Entity
         return _ref("character", head, d), _join(path), text
     if path and path[0] in d.characters:
         return _ref("character", path[0], d), _join(path[1:]), text
+    # 신규 실험체 소개: 카테고리·절 제목이 "신규 실험체 - 메이사"
+    if (name := new_character(block, d)) is not None:
+        return _ref("character", name, d), _join(("신규 실험체",) + path), text
 
     # 2) 지역: 아이템 이름이 섞여 있어도(스폰 수량) 지역 변경으로 둠
     if "지역" in cat:
@@ -160,6 +175,8 @@ def classify_block(block: Block, d: EntityDictionary, title: str = "") -> Classi
     if block.comments:
         if block.heading in d.characters:
             owner = _ref("character", block.heading, d)
+        elif (name := new_character(block, d)) is not None:
+            owner = _ref("character", name, d)
         elif lines:
             owner = lines[0].entity
         else:

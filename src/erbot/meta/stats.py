@@ -205,6 +205,15 @@ class MetaStats:
                                 (scope.patches,)).fetchone()[0]
         return round(total / DEFAULT_PLAYERS), float(DEFAULT_PLAYERS)
 
+    def no_data(self, code: int, cname: str, scope: Scope) -> str:
+        """표본이 없을 때. 모은 경기 전체에 한 번도 없으면 새 실험체일 가능성을 알려 줌."""
+        ever = self.db.execute("SELECT 1 FROM mt_char_summary WHERE character = %s LIMIT 1", (code,)).fetchone()
+        note = "" if ever else (
+            "\n에리봇이 모은 경기 전체에 아직 이 실험체 기록이 없습니다."
+            " 새로 나온 실험체라면 랭크에서 고를 수 있게 되고 경기가 쌓인 뒤에 통계를 볼 수 있어요"
+            "(출시 직후에는 랭크에서 선택이 막히기도 함).")
+        return f"{cname}: {scope.label}, {scope.rp_label} 표본에 기록이 없습니다.{note}\n{self.footer(scope)}"
+
     def footer(self, scope: Scope) -> str:
         games, _ = self._games_in(scope)
         return (f"📊 표본: {scope.label} 랭크 스쿼드 {games:,}경기(에리봇이 모은 표본), {scope.rp_label}. "
@@ -268,7 +277,7 @@ class MetaStats:
             total.add(r)
             by_weapon.setdefault(r["weapon"], Totals()).add(r)
         if not total.games:
-            return f"{cname}: {scope.label}, {scope.rp_label} 표본에 기록이 없습니다.\n{self.footer(scope)}"
+            return self.no_data(code, cname, scope)
         games, players = self._games_in(scope)
         out = [f"{cname} 성적 ({scope.label}, {scope.rp_label})",
                f"- 전체: {total.line()}",
@@ -339,7 +348,7 @@ class MetaStats:
         char_games = self.db.execute("SELECT COALESCE(sum(games), 0) FROM mt_char_summary" + base_sql,
                                      params).fetchone()[0]
         if not char_games:
-            return f"{cname}: {scope.label}, {scope.rp_label} 표본에 기록이 없습니다.\n{self.footer(scope)}"
+            return self.no_data(code, cname, scope)
         wlabel = f" · {MASTERY_KO.get(wcode)}" if wcode else ""
         out = [f"{cname}{wlabel} {KIND_KO[kind]} ({scope.label}, {scope.rp_label}, {char_games:,}판 중)"]
         if kind == "final":

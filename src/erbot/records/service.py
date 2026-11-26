@@ -89,6 +89,7 @@ class MatchRecord:
     item_grades: list[str | None] = field(default_factory=list)  # items와 같은 순서의 등급(Mythic, Legend ...)
     core_trait_code: int | None = None
     core_trait_group: str | None = None                          # 파괴/저항/지원/혼돈
+    sub_trait_codes: list[int] = field(default_factory=list)     # 보조 특성(첫 계열 2개, 둘째 계열 2개)
 
     @property
     def played_at(self) -> str:
@@ -310,4 +311,5 @@ class RecordsService:
             item_grades=[gd.item_grade(int(equipment[s])) for s in EQUIPMENT_SLOTS if equipment.get(s)],
             core_trait_code=core,
             core_trait_group=gd.trait_group(core) if core else None,
+            sub_trait_codes=[int(t) for t in (g.get("traitFirstSub") or []) + (g.get("traitSecondSub") or []) if t],
         )

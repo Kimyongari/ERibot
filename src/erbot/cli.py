@@ -131,6 +131,25 @@ async def _announce(args: argparse.Namespace) -> None:
         print(line)
 
 
+async def _icons_index(_: argparse.Namespace) -> None:
+    import zlib
+
+    from erbot.gamedata.repository import GameData
+    from erbot.records.icons import asset_dir, write_index
+
+    async with open_app(with_agent=False) as app:
+        if app.api is None:
+            raise SystemExit("ER_API_KEY 환경변수가 필요합니다.")
+        english = await app.api.l10n("English")
+        rows = app.conn.execute("SELECT raw_html FROM pn_patch WHERE raw_html IS NOT NULL"
+                                " ORDER BY published_at DESC, article_id DESC").fetchall()
+        htmls = [zlib.decompress(bytes(r[0])).decode("utf-8") for r in rows]
+        korean = GameData(app.conn).item_names
+    root = asset_dir()
+    # 팬키트에 없는 새 장비는 패치노트 그림을 받아 채움(인터넷 연결 필요)
+    print(f"{root}: {await asyncio.to_thread(write_index, root, english, htmls, korean)}")
+
+
 async def _stats(_: argparse.Namespace) -> None:
     async with open_app(with_agent=False) as app:
         for key, value in PatchNoteRepository(app.conn).counts().items():
@@ -197,6 +216,8 @@ def main() -> None:
     p.add_argument("--min-uses", type=int, default=5, help="이보다 적게 쓴 서버는 뺌")
     p.add_argument("--dry-run", action="store_true", help="대상만 보여 주고 보내지 않음")
     p.set_defaults(func=_announce)
+    sub.add_parser("icons-index", help="팬키트 이미지와 게임 코드 짝 다시 맞추기(자산 폴더의 index.json)").set_defaults(
+        func=_icons_index)
     sub.add_parser("bot", help="디스코드 봇 실행").set_defaults(func=_bot)
 
     args = parser.parse_args()

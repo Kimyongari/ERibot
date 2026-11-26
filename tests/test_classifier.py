@@ -48,3 +48,12 @@ def test_codes_are_attached_from_dictionary(sample_html, dictionary):
     codes = {c.entity.name: c.entity.code for c in lines}
     assert codes["시험의 팔찌"] == 2001
     assert codes["시험 특성"] == 7001
+
+
+def test_new_character_intro_goes_to_character(dictionary):
+    html = ('<h5 class="er-point-title">신규 실험체 - 테스트맨</h5>'
+            "<p><span>활을 사용하는 새로운 실험체 <strong>테스트맨</strong>이 루미아 섬에 등장합니다.</span></p>"
+            "<p><span>12월 1일(화)까지 랭크 대전에서 선택할 수 없습니다.</span></p>")
+    lines = [c for block in parse_content(html).blocks for c in classify_block(block, dictionary).lines]
+    assert {(c.entity.type, c.entity.name, c.entity.code) for c in lines} == {("character", "테스트맨", 101)}
+    assert lines[0].target == "신규 실험체"

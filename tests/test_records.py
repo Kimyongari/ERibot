@@ -73,3 +73,62 @@ def test_card_renders_png():
     except card.FontNotFound:
         pytest.skip("한글 폰트 없음")
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def _icon_dir(tmp_path):
+    from PIL import Image
+
+    for rel in ("character/Jackie.png", "Weapons/01. Dagger/017. Scarlet Dagger.png",
+                "Armor/01. Chest/006. Miltary Suit.png", "Armor/04. Leg/021. SCV (Self-Controlled Vehicle).png",
+                "Loadout/01. Havoc/01. Frailty Infliction.png", "Loadout/01. Havoc/Havoc1.png",
+                "RankTier/06. Diamond.png"):
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGBA", (60, 80), (200, 50, 50, 255)).save(path)
+    return tmp_path
+
+
+def test_icon_index_matches_english_names(tmp_path):
+    from erbot.records.icons import Icons, build_index, write_index
+
+    root = _icon_dir(tmp_path)
+    english = {"Character/Name/1": "Jackie", "Item/Name/101701": "Scarlet Dagger - Crimson",
+               "Item/Name/202205": "Military Suit", "Item/Name/204415": "SCV", "Item/Name/999": "Commander's Armor",
+               "Trait/Name/7000201": "Frailty Infliction", "Item/Name/202415_D": "x"}
+    index = build_index(root, english)
+    assert index["character"] == {"1": "character/Jackie.png"}
+    assert set(index["item"]) == {"101701", "202205", "204415"}   # 변형·오타·괄호는 맞추고, 없는 장비는 뺌
+    assert index["trait"]["7000201"].endswith("Frailty Infliction.png")
+    assert index["trait_group"]["파괴"].endswith("Havoc1.png") and index["tier"]["다이아몬드"].endswith("Diamond.png")
+    write_index(root, english)
+    ic = Icons(root)
+    img = ic.get("character", 1, 48, cover=True)
+    assert img is not None and img.size == (48, 48)
+    assert ic.get("item", 202205, 40).size == (40, 40)
+    assert ic.get("item", 12345, 40) is None and ic.get("item", None, 40) is None
+
+
+def test_card_draws_icons_and_falls_back(tmp_path):
+    from erbot.records.icons import Icons, write_index
+
+    root = _icon_dir(tmp_path)
+    write_index(root, {"Character/Name/1": "Jackie", "Item/Name/202205": "Military Suit"})
+    m = _match(1, "재키")
+    m.character_code, m.item_codes, m.item_grades = 1, [202205, 77777], ["Epic", "Legend"]
+    m.core_trait_code, m.sub_trait_codes = 7000201, [7010101]
+    try:
+        with_icons = card.render_report_card(_report([m, _match(4, "카티야")]), Icons(root))
+        without = card.render_report_card(_report([m]), Icons(tmp_path / "none"))
+    except card.FontNotFound:
+        pytest.skip("한글 폰트 없음")
+    assert with_icons[:4] == without[:4] == b"\x89PNG"
+
+
+def test_new_item_images_from_patch_notes():
+    from erbot.records.icons import new_item_images
+
+    html = ('<div><p><img src="https://cdn.playeternalreturn.com/2026/11/02.+Generator.png"/></p>'
+            "<p>제너레이터 (신규 전설 등급)</p></div>"
+            '<p><img src="https://evil.example/x.png"/>펄스 자켓 (신규 영웅 등급)</p>'
+            "<p>공격력 10 (신규)</p>")
+    assert new_item_images([html]) == {"제너레이터": "https://cdn.playeternalreturn.com/2026/11/02.+Generator.png"}
