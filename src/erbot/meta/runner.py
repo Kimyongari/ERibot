@@ -1,4 +1,4 @@
-"""봇의 메타 수집 순환: 랭크·일반·코발트를 번갈아 조금씩(BATCH판) 쉬지 않고 모읍니다.
+"""봇의 메타 수집 순환: 5분 간격으로 랭크·일반·코발트를 번갈아 조금씩(BATCH판) 모읍니다.
 
 - 모드마다 하루 한도(설정, 기본 5,000판)를 채우면 그날은 그 모드를 건너뜁니다.
 - 일반·코발트는 각자 스키마(erbot_normal, erbot_cobalt)에 저장해 랭크 표본과 섞이지 않습니다.
@@ -18,6 +18,7 @@ from erbot.meta.rollup import prune_old_games, refresh_summaries
 
 log = logging.getLogger(__name__)
 BATCH = 100
+MAX_CALLS = 300      # 모드 하나가 한 번에 쓰는 API 호출 상한(코발트처럼 드문 모드가 순환을 오래 붙잡지 않게)
 REFRESH_SECONDS = 3600
 MODE_SCHEMA = {NORMAL: NORMAL_SCHEMA, COBALT: COBALT_SCHEMA}
 
@@ -35,9 +36,10 @@ class ModeState:
 class MetaRunner:
     def __init__(self, api: ErApiClient, ranked_db: Database, url: str | None, *, daily: dict[int, int],
                  keep_patches: int, batch: int = BATCH, refresh_seconds: float = REFRESH_SECONDS,
-                 connect=connect_normal, clock=time.monotonic, pause: float = 0.4) -> None:
+                 connect=connect_normal, clock=time.monotonic, pause: float = 0.4, max_calls: int = MAX_CALLS) -> None:
         self.api, self.url, self.connect, self.clock = api, url, connect, clock
         self.keep_patches, self.batch, self.refresh_seconds, self.pause = keep_patches, batch, refresh_seconds, pause
+        self.max_calls = max_calls
         self.states = [ModeState(m, n, ranked_db if m == RANKED else None)
                        for m, n in daily.items() if n > 0]
 
@@ -55,7 +57,7 @@ class MetaRunner:
         if st.db is None:
             st.db = await asyncio.to_thread(self.connect, self.url, schema=MODE_SCHEMA[st.mode])
         report = await MetaCollector(self.api, st.db, daily_games=st.daily, frontier=st.frontier, mode=st.mode,
-                                     pause=self.pause).run(self.batch)
+                                     pause=self.pause).run(self.batch, self.max_calls)
         st.pending |= report.patches
         due = st.refreshed_at is None or self.clock() - st.refreshed_at >= self.refresh_seconds
         if st.pending and (due or report.status == "budget"):

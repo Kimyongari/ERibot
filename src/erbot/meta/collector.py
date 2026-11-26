@@ -224,6 +224,7 @@ class MetaCollector:
         self.daily_games = daily_games
         self.pause = pause   # 호출 사이 추가 여유. /전적 같은 사용자 요청이 끼어들 틈을 남깁니다
         self._log_id: int | None = None
+        self.max_calls: int | None = None
 
     def collected_today(self) -> int:
         start = datetime.now(KST).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -274,7 +275,9 @@ class MetaCollector:
                 [player_row(game_id, i, p) for i, p in enumerate(players)])
         return patch
 
-    async def run(self, max_games: int) -> CollectReport:
+    async def run(self, max_games: int, max_calls: int | None = None) -> CollectReport:
+        """max_calls: 이번 실행에서 쓸 API 호출 상한(드문 모드가 순환을 오래 붙잡지 않게)."""
+        self.max_calls = max_calls
         report = CollectReport(mode=MODE_KO.get(self.mode, str(self.mode)))
         if self.daily_games - self.collected_today() <= 0:   # 한도를 채웠으면 실행 기록도 남기지 않음
             report.status, report.message = "budget", f"오늘 수집량 {self.daily_games}경기를 채움"
@@ -334,6 +337,9 @@ class MetaCollector:
         queue: deque[int] = deque()
 
         while report.games < remaining:
+            if self.max_calls is not None and report.calls >= self.max_calls:
+                report.message = f"이번 실행의 호출 상한({self.max_calls}번)에 닿음"
+                break
             if not queue:
                 nickname = frontier.pop()
                 if nickname is None:

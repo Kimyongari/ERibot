@@ -511,3 +511,9 @@ def test_cobalt_stats_use_two_team_base(normal_db):
         mode, rp_label = "코발트", "RP 구분 없음"
 
     assert basis(S) == "코발트 프로토콜(점수 구분 없음)"
+
+
+def test_collector_stops_at_call_cap(meta_db):
+    api = FakeApi({gid: _game() for gid in range(101, 110)})
+    report = asyncio.run(MetaCollector(api, meta_db, daily_games=100, pause=0).run(50, max_calls=4))
+    assert report.calls <= 5 and report.games < 9 and "호출 상한" in report.message

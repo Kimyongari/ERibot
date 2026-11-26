@@ -57,7 +57,7 @@ class ErBot(commands.Bot):
         if pruned := self.usage.prune():
             log.info("오래된 사용 기록 %d건 정리", pruned)
 
-    @tasks.loop(minutes=1)
+    @tasks.loop(minutes=5)
     async def meta_collect(self) -> None:
         """랭크·일반·코발트를 번갈아 한 묶음씩(meta/runner.py). 한도를 채운 모드는 건너뜀."""
         from erbot.meta.collector import COBALT, NORMAL, RANKED
