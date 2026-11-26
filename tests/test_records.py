@@ -132,3 +132,11 @@ def test_new_item_images_from_patch_notes():
             '<p><img src="https://evil.example/x.png"/>펄스 자켓 (신규 영웅 등급)</p>'
             "<p>공격력 10 (신규)</p>")
     assert new_item_images([html]) == {"제너레이터": "https://cdn.playeternalreturn.com/2026/11/02.+Generator.png"}
+
+
+def test_game_review_compares_with_decimal_averages():
+    from decimal import Decimal
+
+    from erbot.records.game_review import _vs
+
+    assert _vs(120.0, Decimal("100")) == " (평균 대비 +20%)" and _vs(5, None) == ""

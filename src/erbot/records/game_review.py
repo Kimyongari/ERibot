@@ -50,10 +50,12 @@ def _pct(x: float) -> str:
     return f"{x * 100:.1f}%"
 
 
-def _vs(mine: float, avg: float) -> str:
+def _vs(mine: float, avg) -> str:
+    """avg는 DB 평균이라 Decimal일 수 있어 float로 맞춤."""
     if not avg:
         return ""
-    return f" (평균 대비 {(mine - avg) / avg * 100:+.0f}%)"
+    avg = float(avg)
+    return f" (평균 대비 {(float(mine) - avg) / avg * 100:+.0f}%)"
 
 
 class GameReview:

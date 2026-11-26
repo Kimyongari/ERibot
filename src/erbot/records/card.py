@@ -240,7 +240,10 @@ def _draw_row(img: Image.Image, d: ImageDraw.ImageDraw, m: MatchRecord, y: int, 
     for k, code in enumerate(m.sub_trait_codes[:4]):
         _paste(img, ic.get("trait", code, 18), 446 + (k % 2) * 20, ty + (k // 2) * 21)
 
-    d.text((498, top), f"{m.team_kills} / {m.kills} / {m.assists}", font=f["mid_b"], fill=TEXT)
+    tka = f"{m.team_kills} / {m.kills} / {m.assists}"
+    if d.textlength(tka, font=f["mid_b"]) > 94:   # 두 자리 수가 많으면 띄어쓰기를 빼서 딜량 칸과 겹치지 않게
+        tka = tka.replace(" ", "")
+    d.text((498, top), tka, font=f["mid_b"], fill=TEXT)
     d.text((498, bottom), "TK / K / A", font=f["small"], fill=SUB)
 
     d.text((600, top), f"{m.damage:,}", font=f["mid_b"], fill=TEXT)
