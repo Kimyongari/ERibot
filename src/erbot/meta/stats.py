@@ -238,6 +238,15 @@ class MetaStats:
             params.append(scope.max_bucket)
         return int(self.db.execute(sql, params).fetchone()[0])
 
+    def pick_version(self, name: str, version: str | None) -> str | None:
+        """기본 범위(새 패치 직후엔 직전 패치)에 0판인데 최신 패치에만 있는 실험체(새 실험체)는 최신 패치로 봄."""
+        if version is not None:
+            return version
+        patches = self.patches()
+        if len(patches) > 1 and self.games_for(name) == 0 and self.games_for(name, patches[-1]):
+            return patches[-1]
+        return version
+
     def no_data(self, code: int, cname: str, scope: Scope) -> str:
         """표본이 없을 때. 모은 경기 전체에 한 번도 없으면 새 실험체일 가능성을 알려 줌."""
         ever = self.db.execute("SELECT 1 FROM mt_char_summary WHERE character = %s LIMIT 1", (code,)).fetchone()

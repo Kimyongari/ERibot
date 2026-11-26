@@ -58,17 +58,23 @@ FALLBACK_NOTE = ("랭크 게임 기록이 0판이라 일반 게임 기준으로 
 def _ranked_or_normal(mode: str, name: str, version, min_rp, tier, run) -> str:
     """기본은 랭크. 랭크에 그 실험체가 0판이면 일반 게임으로 바꿔 보여 줌. run(stats, version, min_rp, tier) -> str."""
     if mode == "일반":
-        return run(_stats("일반"), version, min_rp, tier)
+        normal = _stats("일반")
+        return run(normal, normal.pick_version(name, version), min_rp, tier)
     ranked = _stats("랭크")
-    if ranked.games_for(name, version, min_rp, tier) == 0:
+    ranked_version = ranked.pick_version(name, version)
+    scope = ranked.scope(ranked_version, min_rp, tier)
+    if isinstance(scope, str) and ranked.patches():   # 티어·버전 조건이 틀림: 랭크 쪽 안내를 그대로
+        return run(ranked, ranked_version, min_rp, tier)
+    if not ranked.games_for(name, ranked_version, min_rp, tier):   # 0판(또는 랭크 표본 자체가 없음)
         try:
             normal = _stats("일반")
-            if normal.games_for(name, version):
+            normal_version = normal.pick_version(name, version)
+            if normal.games_for(name, normal_version):
                 extra = "(일반 게임은 점수대로 나눌 수 없어 모든 판 기준)" if (tier or min_rp) else ""
-                return FALLBACK_NOTE.format(extra=extra) + run(normal, version, None, None)
+                return FALLBACK_NOTE.format(extra=extra) + run(normal, normal_version, None, None)
         except DatabaseUnavailable:
             pass
-    return run(ranked, version, min_rp, tier)
+    return run(ranked, ranked_version, min_rp, tier)
 
 
 def _doc(fn):

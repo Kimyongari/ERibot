@@ -441,3 +441,21 @@ def test_ranked_by_default_and_normal_when_ranked_has_none(meta_db, normal_db, m
     assert "랭크 게임(점수 기준: 다이아몬드 이상" in tiered
     asked = server.get_character_stats("다른맨", mode="일반")      # 요청하면 일반
     assert "📌 기준: 일반 게임(점수 구분 없음)" in asked
+
+
+def test_new_character_only_in_latest_patch_is_found(meta_db, normal_db, monkeypatch):
+    from erbot.meta import server
+    from erbot.meta.collector import NORMAL
+
+    older = _normal_game("2025-02-10T15:00:00.000+0900")
+    for p in older:
+        p["characterNum"] = 1                      # 2.0 패치 판에는 다른맨이 없음
+    api = NormalApi({301: older, 302: _normal_game()})   # 3.0 패치 판(1경기)에만 다른맨
+    report = asyncio.run(MetaCollector(api, normal_db, daily_games=10, pause=0, mode=NORMAL).run(5))
+    refresh_summaries(normal_db, sorted(report.patches))
+    monkeypatch.setattr(server, "_stats", lambda mode="랭크": MetaStats(normal_db, "일반") if mode == "일반"
+                        else MetaStats(meta_db))
+    stats = MetaStats(normal_db, "일반")
+    assert stats.games_for("다른맨") == 0 and stats.pick_version("다른맨", None) == "3.0"
+    out = server.get_character_stats("다른맨")
+    assert out.startswith("랭크 게임 기록이 0판이라 일반 게임 기준") and "3.0 패치 통계" in out
