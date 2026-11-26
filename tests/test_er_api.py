@@ -43,3 +43,30 @@ def test_403_is_not_retried(tmp_path):
     with pytest.raises(ErApiError):
         asyncio.run(_client(tmp_path, handler).data_hash())
     assert calls["n"] == 1
+
+
+def test_timeout_becomes_api_error(tmp_path):
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    client = ErApiClient("test-key", FileRateLimiter(tmp_path / "rate", min_interval=0),
+                         transport=httpx.MockTransport(handler), max_retries=0)
+    with pytest.raises(ErApiError, match="응답 없음"):
+        asyncio.run(client.user_id("someone"))
+
+
+def test_records_tool_says_data_unavailable_when_api_is_down(monkeypatch):
+    from erbot.records import server
+    from erbot.records.service import API_DOWN, RecordsUnavailable
+
+    class Down:
+        async def summary(self, nickname):
+            raise RecordsUnavailable()
+
+        async def report(self, nickname, count):
+            raise ErApiError("응답 없음(ReadTimeout)")
+
+    monkeypatch.setattr(server, "_service", lambda: Down())
+    assert asyncio.run(server.get_player_summary("코깜기니")) == API_DOWN
+    assert asyncio.run(server.get_recent_matches("코깜기니")) == API_DOWN
+    assert "닉네임을 찾을 수 없다" in API_DOWN and "정보를 받아올 수 없" in API_DOWN

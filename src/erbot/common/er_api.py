@@ -59,7 +59,13 @@ class ErApiClient:
         """봉투(code, message, ...)째로 돌려줍니다."""
         for attempt in range(self._max_retries + 1):
             await self._limiter.wait()
-            response = await self._http.get(path, params=params)
+            try:
+                response = await self._http.get(path, params=params)
+            except httpx.TransportError as exc:   # 시간 초과·연결 실패: API가 응답하지 않음
+                if attempt < self._max_retries:
+                    await asyncio.sleep(2**attempt)
+                    continue
+                raise ErApiError(f"응답 없음({type(exc).__name__})") from exc
             if response.status_code == 429 and attempt < self._max_retries:
                 delay = float(response.headers.get("Retry-After") or 2**attempt)
                 log.warning("ER API 429, %.1f초 뒤 다시 시도", delay)

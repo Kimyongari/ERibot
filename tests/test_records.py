@@ -140,3 +140,38 @@ def test_game_review_compares_with_decimal_averages():
     from erbot.records.game_review import _vs
 
     assert _vs(120.0, Decimal("100")) == " (평균 대비 +20%)" and _vs(5, None) == ""
+
+
+class _NicknameApi:
+    """닉네임 조회만 흉내: known에 있는 닉네임만 찾음. down이면 전부 없다고 함(점검 중)."""
+
+    def __init__(self, known: set[str]) -> None:
+        self.known, self.down, self.calls = known, False, []
+
+    async def user_id(self, nickname: str) -> str:
+        from erbot.common.er_api import ErApiNotFound
+
+        self.calls.append(nickname)
+        if self.down or nickname not in self.known:
+            raise ErApiNotFound(nickname)
+        return f"uid-{nickname}"
+
+
+def test_lookup_blocked_during_maintenance_is_not_reported_as_missing(conn):
+    import asyncio
+
+    from erbot.records.service import PlayerNotFound, RecordsService, RecordsUnavailable
+
+    api = _NicknameApi({"응가링가"})
+    service = RecordsService(api, conn)
+    with pytest.raises(PlayerNotFound):           # 확인할 닉네임이 아직 없으면 그냥 '없음'
+        asyncio.run(service._user_id("없는사람"))
+    assert asyncio.run(service._user_id("응가링가")) == "uid-응가링가"
+    with pytest.raises(PlayerNotFound) as missing:  # 진짜 없는 닉네임: 아는 닉네임은 찾아지므로 '없음'
+        asyncio.run(service._user_id("없는사람"))
+    assert not isinstance(missing.value, RecordsUnavailable)
+    api.down = True
+    other = RecordsService(api, conn)               # 다른 프로세스도 DB에 남긴 닉네임으로 확인
+    with pytest.raises(RecordsUnavailable):
+        asyncio.run(other._user_id("코깜기니"))
+    assert api.calls[-2:] == ["코깜기니", "응가링가"]

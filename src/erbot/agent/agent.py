@@ -22,12 +22,15 @@ TRUNCATED_NOTE = "\n\n(답이 길어서 여기까지만 보여드렸어요. 범�
 REFUSAL_TEXT = "이 질문에는 답하기 어려워요. 이터널 리턴 패치노트나 전적에 대해 물어봐 주세요."
 FOOTER_MARK = "📌"
 PATCH_TOOL_PREFIXES = ("patchnotes__", "graph__")
+# 이름이 무엇인지 확인만 하는 도구: 이것만 쓴 답(예: 닉네임 못 찾음)에는 기준 버전 줄을 붙이지 않음
+NAME_CHECK_TOOLS = {"patchnotes__find_entities", "meta__find_entities", "graph__find_entities"}
 TOOL_ERROR_PREFIX = "[도구 오류]"
 
 
 def ensure_version_footer(text: str, tools_used: list[str], latest: str | None) -> str:
     """패치 도구를 쓴 답인데 기준 버전 줄이 빠졌으면 최신 패치 기준이라고 붙입니다."""
-    if FOOTER_MARK in text or not latest or not any(t.startswith(PATCH_TOOL_PREFIXES) for t in tools_used):
+    patch_used = any(t.startswith(PATCH_TOOL_PREFIXES) and t not in NAME_CHECK_TOOLS for t in tools_used)
+    if FOOTER_MARK in text or not latest or not patch_used:
         return text
     return f"{text}\n{FOOTER_MARK} 기준: {latest}"
 

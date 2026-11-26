@@ -2,6 +2,10 @@
 
 API 호출: 닉네임 -> userId(캐시 30분) 1회, 시즌 통계 1회, 최근 경기 10개당 1회.
 최근 20게임 리포트는 4회(약 4.5초)입니다.
+
+게임 점검 중에는 ER API가 있는 닉네임에도 '없음'(code 404)을 돌려줍니다. 그래서 닉네임을 못 찾으면
+최근에 조회에 성공한 닉네임(gd_meta의 records_canary)으로 한 번 더 확인하고, 그것도 없다고 나오면
+'닉네임 없음' 대신 RecordsUnavailable(점검 중이거나 전적 서버 이상)을 냅니다.
 """
 
 import time
@@ -10,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from erbot.common.db import Database
-from erbot.common.er_api import ErApiClient, ErApiNotFound
+from erbot.common.er_api import ErApiClient, ErApiError, ErApiNotFound
 from erbot.gamedata.constants import MATCHING_MODE_KO
 from erbot.gamedata.repository import GameData
 from erbot.meta.tiers import cutoffs, tier_of
@@ -24,6 +28,22 @@ SLOT_KO = dict(zip(EQUIPMENT_SLOTS, ("무기", "옷", "머리", "팔", "다리")
 
 class PlayerNotFound(LookupError):
     pass
+
+
+# API가 응답하지 않을 때(오류·시간 초과, 또는 있는 닉네임도 없다고 할 때) MCP 도구가 돌려주는 안내
+API_DOWN = ("지금 이터널 리턴 API가 응답하지 않아 전적 정보를 받아올 수 없습니다(게임 점검 중일 수 있음)."
+            " '닉네임을 찾을 수 없다'거나 철자를 확인해 달라고 하지 말고,"
+            " 현재 정보를 받아올 수 없으니 잠시 뒤 다시 시도해 달라고 안내하세요.")
+
+
+class RecordsUnavailable(ErApiError):
+    """있는 닉네임도 없다고 나옴: API가 제대로 응답하지 않는 상태(점검 등)."""
+
+    def __init__(self) -> None:
+        super().__init__(API_DOWN)
+
+
+CANARY_KEY = "records_canary"
 
 
 @dataclass
@@ -182,6 +202,7 @@ class RecordsService:
         self.api = api
         self.conn = conn
         self._user_ids: dict[str, tuple[str, float]] = {}
+        self._canary: str | None = None
 
     async def game_feedback(self, game_id: int, nickname: str | None) -> str:
         """경기 번호 하나로 피드백 근거(내 기록, 같은 판 비교, 같은 실험체 평균, 빌드 선택). API 호출 1번."""
@@ -201,9 +222,41 @@ class RecordsService:
         try:
             uid = await self.api.user_id(key)
         except ErApiNotFound as exc:
+            if await self._lookup_broken(key):
+                raise RecordsUnavailable() from exc
             raise PlayerNotFound(key) from exc
         self._user_ids[key] = (uid, time.monotonic())
+        self._remember_canary(key)
         return uid
+
+    def _remember_canary(self, nickname: str) -> None:
+        if self._canary == nickname:
+            return
+        self._canary = nickname
+        try:
+            self.conn.execute("INSERT INTO gd_meta(key, value) VALUES (%s, %s)"
+                              " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", (CANARY_KEY, nickname))
+        except Exception:   # 기록 실패는 조회에 영향 없음
+            pass
+
+    async def _lookup_broken(self, missing: str) -> bool:
+        """최근에 찾았던 닉네임도 없다고 나오면 조회 자체가 막힌 것(점검 등)."""
+        canary = self._canary
+        if canary is None:
+            try:
+                row = self.conn.execute("SELECT value FROM gd_meta WHERE key = %s", (CANARY_KEY,)).fetchone()
+                canary = row[0] if row else None
+            except Exception:
+                canary = None
+        if not canary or canary == missing:
+            return False
+        try:
+            await self.api.user_id(canary)
+        except ErApiNotFound:
+            return True
+        except ErApiError:
+            return False
+        return False
 
     async def _season(self, gd: GameData) -> tuple[int, str]:
         row = gd.current_season()

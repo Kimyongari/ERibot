@@ -82,6 +82,9 @@ def test_reverted_changes(facts_db):
 def test_version_footer_is_added_only_when_missing():
     assert ensure_version_footer("답", ["patchnotes__get_value_at"], "13.1 패치").endswith("📌 기준: 13.1 패치")
     assert ensure_version_footer("답\n📌 기준: 9.5", ["graph__x"], "13.1") == "답\n📌 기준: 9.5"
+    # 이름 확인만 한 답(예: 닉네임을 못 찾음)에는 붙이지 않음
+    name_check = ["patchnotes__find_entities", "records__get_player_summary"]
+    assert ensure_version_footer("못 찾음", name_check, "13.2") == "못 찾음"
     assert ensure_version_footer("답", ["records__get_recent_matches"], "13.1") == "답"
 
 

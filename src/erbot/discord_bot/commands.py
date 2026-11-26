@@ -71,7 +71,9 @@ def register_commands(bot: "ErBot") -> None:
                 f"'{nickname}' 닉네임을 찾지 못했어요. 게임 안 표기와 똑같은지 확인해 주세요.", ephemeral=True)
             return "not_found"
         except ErApiError:
-            await interaction.followup.send("전적 서버가 잠시 응답하지 않아요. 조금 뒤 다시 해 주세요.", ephemeral=True)
+            await interaction.followup.send(
+                "지금 이터널 리턴 서버에서 정보를 받아올 수 없어요(게임 점검 중일 수 있어요). 잠시 뒤 다시 해 주세요.",
+                ephemeral=True)
             return "api_error"
         card = None
         if report.matches:

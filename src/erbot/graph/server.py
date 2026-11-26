@@ -4,6 +4,7 @@
 지식그래프(PostgreSQL + Apache AGE)와 문서 임베딩(pgvector)을 씁니다. 그래프가 아직 없으면 안내 문구를 돌려줍니다.
 """
 
+import logging
 from functools import cache
 from typing import Literal
 
@@ -17,11 +18,12 @@ from erbot.graph.embeddings import Embedder
 from erbot.graph.queries import GraphQueries
 from erbot.graph.service import GraphService
 from erbot.graph.store import GraphStore, GraphUnavailable
-from erbot.records.service import PlayerNotFound, RecordsService
+from erbot.records.service import API_DOWN, PlayerNotFound, RecordsService
 
 EntityType = Literal["character", "item", "trait", "item_skill", "area", "system"]
 UNAVAILABLE = "지식그래프가 아직 준비되지 않았습니다({reason}). 다른 도구(patchnotes__)로 답하세요."
 
+log = logging.getLogger(__name__)
 mcp = MCPServer(
     "erbot-graph",
     instructions=(
@@ -64,7 +66,8 @@ async def get_my_patch_briefing(nickname: str, version: str | None = None) -> st
     except PlayerNotFound:
         return f"'{nickname}' 닉네임을 찾지 못했습니다. 게임 안 표기와 똑같은지 확인해 달라고 안내하세요."
     except ErApiError as exc:
-        return f"전적 API 오류: {exc}. 잠시 뒤 다시 시도하도록 안내하세요."
+        log.warning("ER API 응답 없음: %s", exc)
+        return API_DOWN
     return _guard(_service().briefing, report, version)
 
 

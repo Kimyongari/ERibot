@@ -4,6 +4,7 @@
 ER Open API 개인 키 한도(초당 1회)를 다른 프로세스와 파일 잠금으로 나눠 씁니다.
 """
 
+import logging
 from functools import cache
 
 from mcp.server.mcpserver import MCPServer
@@ -13,8 +14,9 @@ from erbot.common.er_api import ErApiClient, ErApiError
 from erbot.common.ratelimit import FileRateLimiter
 from erbot.config import get_settings, require
 from erbot.records import views
-from erbot.records.service import PlayerNotFound, RecordsService
+from erbot.records.service import API_DOWN, PlayerNotFound, RecordsService
 
+log = logging.getLogger(__name__)
 mcp = MCPServer(
     "erbot-records",
     instructions=("이터널 리턴 유저 전적(현재 시즌 랭크 요약, 최근 경기)을 조회하고, 경기 번호 한 판을 분석합니다."
@@ -38,7 +40,8 @@ async def get_player_summary(nickname: str) -> str:
     except PlayerNotFound:
         return f"'{nickname}' 닉네임을 찾지 못했습니다. 게임 안 표기와 똑같은지 확인해 달라고 안내하세요."
     except ErApiError as exc:
-        return f"전적 API 오류: {exc}. 잠시 뒤 다시 시도하도록 안내하세요."
+        log.warning("ER API 응답 없음: %s", exc)
+        return API_DOWN
 
 
 @mcp.tool()
@@ -50,7 +53,8 @@ async def get_recent_matches(nickname: str, count: int = 20) -> str:
     except PlayerNotFound:
         return f"'{nickname}' 닉네임을 찾지 못했습니다. 게임 안 표기와 똑같은지 확인해 달라고 안내하세요."
     except ErApiError as exc:
-        return f"전적 API 오류: {exc}. 잠시 뒤 다시 시도하도록 안내하세요."
+        log.warning("ER API 응답 없음: %s", exc)
+        return API_DOWN
 
 
 @mcp.tool()
@@ -67,7 +71,8 @@ async def analyze_player_style(nickname: str) -> str:
     except PlayerNotFound:
         return f"'{nickname}' 닉네임을 찾지 못했습니다. 게임 안 표기와 똑같은지 확인해 달라고 안내하세요."
     except ErApiError as exc:
-        return f"전적 API 오류: {exc}. 잠시 뒤 다시 시도하도록 안내하세요."
+        log.warning("ER API 응답 없음: %s", exc)
+        return API_DOWN
 
 
 @mcp.tool()
@@ -80,7 +85,8 @@ async def get_game_feedback(game_id: int, nickname: str | None = None) -> str:
     try:
         return await _service().game_feedback(game_id, nickname)
     except ErApiError as exc:
-        return f"전적 API 오류: {exc}. 잠시 뒤 다시 시도하도록 안내하세요."
+        log.warning("ER API 응답 없음: %s", exc)
+        return API_DOWN
 
 
 if __name__ == "__main__":
