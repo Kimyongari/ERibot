@@ -40,10 +40,19 @@ def pct(x: float) -> str:
     return f"{x * 100:.1f}%"
 
 
+def basis(scope) -> str:
+    """어떤 게임 기준인지. 예: '랭크 게임(모든 점수대)', '랭크 게임(점수 기준: 다이아몬드 이상)',
+    '일반 게임(점수 구분 없음)'."""
+    if getattr(scope, "mode", "랭크") != "랭크":
+        return f"{scope.mode} 게임(점수 구분 없음)"
+    return "랭크 게임(모든 점수대)" if scope.rp_label == "전체 RP" else f"랭크 게임(점수 기준: {scope.rp_label})"
+
+
 def patch_mark(scope) -> str:
-    """통계 답의 기준 버전 줄. 최신 패치노트(예: 13.2)와 통계 기준(예: 13.1)이 다를 수 있어 따로 적습니다."""
+    """통계 답의 기준 줄: 어떤 게임·점수 기준인지와 버전. 최신 패치노트(예: 13.2)와 통계 기준(예: 13.1)이 다를 수 있어
+    따로 적습니다."""
     span = scope.patches[0] if len(scope.patches) == 1 else f"{scope.patches[0]}~{scope.patches[-1]}"
-    return f"📌 기준: {span} 패치 통계"
+    return f"📌 기준: {basis(scope)} · {span} 패치 통계"
 
 
 def wilson(wins: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -78,6 +87,7 @@ class Scope:
     min_bucket: int
     max_bucket: int | None   # 이 값 미만(없으면 끝까지)
     rp_label: str
+    mode: str = "랭크"
 
 
 @dataclass
@@ -187,7 +197,7 @@ class MetaStats:
         if high is not None and low >= high:
             return f"조건({', '.join(labels)})에 맞는 RP 구간이 없습니다."
         rp_label = ", ".join(labels) or ("전체 RP" if self.mode == "랭크" else "RP 구분 없음")
-        return Scope(chosen, label, low, high, rp_label)
+        return Scope(chosen, label, low, high, rp_label, self.mode)
 
     def tier_cutoffs(self) -> str:
         season = self.gd.current_season()
@@ -210,6 +220,23 @@ class MetaStats:
         total = self.db.execute("SELECT COALESCE(sum(games), 0) FROM mt_char_summary WHERE patch = ANY(%s)",
                                 (scope.patches,)).fetchone()[0]
         return round(total / DEFAULT_PLAYERS), float(DEFAULT_PLAYERS)
+
+    def games_for(self, name: str, version: str | None = None, min_rp: int | None = None,
+                  tier: str | None = None) -> int | None:
+        """그 범위에서 실험체 판수. 이름·범위가 틀리면 None."""
+        scope = self.scope(version, min_rp, tier)
+        found = self.character(name)
+        if isinstance(scope, str) or isinstance(found, str):
+            return None
+        sql = "SELECT COALESCE(sum(games), 0) FROM mt_char_summary WHERE patch = ANY(%s) AND character = %s"
+        params: list = [scope.patches, found[0]]
+        if scope.min_bucket >= 0:
+            sql += " AND rp_bucket >= %s"
+            params.append(scope.min_bucket)
+        if scope.max_bucket is not None:
+            sql += " AND rp_bucket < %s"
+            params.append(scope.max_bucket)
+        return int(self.db.execute(sql, params).fetchone()[0])
 
     def no_data(self, code: int, cname: str, scope: Scope) -> str:
         """표본이 없을 때. 모은 경기 전체에 한 번도 없으면 새 실험체일 가능성을 알려 줌."""

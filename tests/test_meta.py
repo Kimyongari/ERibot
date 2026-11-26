@@ -418,3 +418,26 @@ def test_normal_games_go_to_their_own_schema(meta_db, normal_db):
     assert "티어·RP로 나눠 볼 수 없습니다" in stats.character_stats("테스트맨", tier="골드")
     ranked = MetaStats(meta_db).character_stats("테스트맨")
     assert "일반 스쿼드" not in ranked
+
+
+def test_ranked_by_default_and_normal_when_ranked_has_none(meta_db, normal_db, monkeypatch):
+    from erbot.meta import server
+    from erbot.meta.collector import NORMAL
+
+    api = NormalApi({201: _normal_game(), 202: _normal_game()})
+    report = asyncio.run(MetaCollector(api, normal_db, daily_games=10, pause=0, mode=NORMAL).run(5))
+    refresh_summaries(normal_db, sorted(report.patches))
+    monkeypatch.setattr(server, "_stats", lambda mode="랭크": MetaStats(normal_db, "일반") if mode == "일반"
+                        else MetaStats(meta_db))
+    _load(meta_db, {101: "2025-03-02T15:00:00.000+0900"})   # 랭크에는 다른맨만 남기고 테스트맨은 0판으로
+    meta_db.execute("DELETE FROM mt_char_summary WHERE character = 1")
+
+    fallback = server.get_character_stats("테스트맨")
+    assert fallback.startswith("랭크 게임 기록이 0판이라 일반 게임 기준")
+    assert "📌 기준: 일반 게임(점수 구분 없음)" in fallback
+    ranked = server.get_character_stats("다른맨")                 # 랭크에 있으면 랭크 그대로
+    assert "📌 기준: 랭크 게임(모든 점수대)" in ranked and "일반 게임" not in ranked
+    tiered = server.get_character_stats("다른맨", tier="다이아몬드 이상")
+    assert "랭크 게임(점수 기준: 다이아몬드 이상" in tiered
+    asked = server.get_character_stats("다른맨", mode="일반")      # 요청하면 일반
+    assert "📌 기준: 일반 게임(점수 구분 없음)" in asked

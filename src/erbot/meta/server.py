@@ -25,8 +25,9 @@ mcp = MCPServer(
 )
 Version = str | None
 Mode = Literal["랭크", "일반"]
-MODE_DOC = ("mode: '랭크'(기본) 또는 '일반'(일반 게임 표본, 티어·RP로 나눌 수 없음). 사용자가 일반 게임을 물을 때,"
-            " 또는 랭크 표본에 아직 없는 실험체(랭크 선택이 막힌 새 실험체 등)일 때 '일반'으로 봅니다.")
+MODE_DOC = ("mode: '랭크'(기본) 또는 '일반'(일반 게임 표본, 티어·RP로 나눌 수 없음). 사용자가 일반 게임을 물을 때만"
+            " '일반'으로 봅니다. 실험체 성적·빌드·스킬 순서는 랭크에 그 실험체가 0판이면"
+            " 알아서 일반 게임으로 보여 줍니다.")
 
 
 @cache
@@ -50,6 +51,26 @@ def _guard(fn, *args, **kwargs) -> str:
         return f"통계 DB에 연결하지 못했습니다({exc})."
 
 
+FALLBACK_NOTE = ("랭크 게임 기록이 0판이라 일반 게임 기준으로 보여 줍니다{extra}."
+                 " 답의 첫 문장에서 랭크 기록이 없어 일반 게임 기준이라고 밝히세요.\n")
+
+
+def _ranked_or_normal(mode: str, name: str, version, min_rp, tier, run) -> str:
+    """기본은 랭크. 랭크에 그 실험체가 0판이면 일반 게임으로 바꿔 보여 줌. run(stats, version, min_rp, tier) -> str."""
+    if mode == "일반":
+        return run(_stats("일반"), version, min_rp, tier)
+    ranked = _stats("랭크")
+    if ranked.games_for(name, version, min_rp, tier) == 0:
+        try:
+            normal = _stats("일반")
+            if normal.games_for(name, version):
+                extra = "(일반 게임은 점수대로 나눌 수 없어 모든 판 기준)" if (tier or min_rp) else ""
+                return FALLBACK_NOTE.format(extra=extra) + run(normal, version, None, None)
+        except DatabaseUnavailable:
+            pass
+    return run(ranked, version, min_rp, tier)
+
+
 def _doc(fn):
     fn.__doc__ = (fn.__doc__ or "") + "\n    " + MODE_DOC
     return fn
@@ -67,7 +88,8 @@ def get_character_stats(name: str, version: Version = None, min_rp: int | None =
     ('다이아'·'플레'·'메테오' 같은 줄임말도 됨). 그 티어만이면 '다이아몬드',
     그 위 전부면 '다이아몬드 이상', 그 아래 전부면 '골드 이하'. 경기 직전 RP로 나눕니다.
     예) '다이아 피오라 승률' -> tier='다이아몬드'."""
-    return _guard(lambda: _stats(mode).character_stats(name, version, min_rp, tier))
+    return _guard(_ranked_or_normal, mode, name, version, min_rp, tier,
+                  lambda st, v, rp, t: st.character_stats(name, v, rp, t))
 
 
 @mcp.tool()
@@ -82,7 +104,8 @@ def get_character_builds(name: str, kind: Literal["first", "final", "trait"] = "
     tier: 티어 구간. 아이언/브론즈/실버/골드/플래티넘/다이아몬드/메테오라이트/미스릴/데미갓/이터니티
     ('다이아'·'플레'·'메테오' 같은 줄임말도 됨). 그 티어만이면 '다이아몬드',
     그 위 전부면 '다이아몬드 이상', 그 아래 전부면 '골드 이하'. 경기 직전 RP로 나눕니다."""
-    return _guard(lambda: _stats(mode).builds(name, kind, slot, version, min_rp, weapon, max(1, min(limit, 15)), tier))
+    return _guard(_ranked_or_normal, mode, name, version, min_rp, tier,
+                  lambda st, v, rp, t: st.builds(name, kind, slot, v, rp, weapon, max(1, min(limit, 15)), t))
 
 
 @mcp.tool()
@@ -123,7 +146,8 @@ def get_skill_order(character: str, weapon: str | None = None, version: Version 
     각각의 승률(범위)·평균 등수. '크레이버 스킬 찍는 순서', '루치아 선마 뭐야?'에 씁니다. weapon으로 무기군을 좁힘."""
     from erbot.meta.skills import skill_order_stats
 
-    return _guard(lambda: skill_order_stats(_stats(mode), character, version, min_rp, tier, weapon))
+    return _guard(_ranked_or_normal, mode, character, version, min_rp, tier,
+                  lambda st, v, rp, t: skill_order_stats(st, character, v, rp, t, weapon))
 
 
 @mcp.tool()
