@@ -371,3 +371,50 @@ def test_player_style(meta_db):
     assert "공격형" in text and "시야 관리가 부족함" in text and "분당 딜" in text and "보완 후보" in text
     few = analyze_style(meta_db, PlayerReport("닉", season, mine[:2], summarize(mine[:2]), None))
     assert "판단하기 어렵습니다" in few
+
+
+@pytest.fixture
+def normal_db(meta_db):
+    """일반 게임 스키마: mt_ 테이블만 따로 만들고 게임 데이터·패치노트는 meta_db 스키마에서 읽음."""
+    from erbot.common.db import connect_normal
+
+    db = connect_normal(meta_db.url, base=meta_db.schema, schema=meta_db.schema + "_n")
+    yield db
+    db.execute(f'DROP SCHEMA "{meta_db.schema}_n" CASCADE')
+    db.close()
+
+
+def _normal_game(start: str = "2025-03-02T15:00:00.000+0900") -> list[dict]:
+    rows = _game(start)
+    for p in rows:
+        p.update(matchingMode=2, seasonId=0, mmrBefore=None, mmrGain=None)
+    return rows
+
+
+class NormalApi(FakeApi):
+    async def user_games(self, uid, cursor=None):
+        await self._maybe_fail()
+        return [{"gameId": gid, "matchingMode": 2, "matchingTeamMode": 3, "seasonId": 0,
+                 "startDtm": g[0]["startDtm"]} for gid, g in self.games.items()], None
+
+
+def test_normal_games_go_to_their_own_schema(meta_db, normal_db):
+    from erbot.meta.collector import NORMAL
+
+    old = "2024-12-01T15:00:00.000+0900"   # 시즌 시작(2025-01-01) 전 일반 경기는 뺌
+    api = NormalApi({201: _normal_game(), 202: _normal_game(), 203: _normal_game(old)})
+    report = asyncio.run(MetaCollector(api, normal_db, daily_games=10, pause=0, mode=NORMAL).run(5))
+    assert report.games == 2 and report.mode == "일반"
+    refresh_summaries(normal_db, sorted(report.patches))
+    # 랭크 표본에는 하나도 안 들어가고, 일반 스키마에는 게임 데이터 테이블을 따로 만들지 않음
+    assert meta_db.execute("SELECT count(*) FROM mt_game").fetchone()[0] == 0
+    assert normal_db.execute("SELECT count(*) FROM mt_game").fetchone()[0] == 2
+    tables = {r[0] for r in normal_db.execute(
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = %s", (normal_db.schema,)).fetchall()}
+    assert tables and all(t.startswith("mt_") for t in tables)
+    stats = MetaStats(normal_db, "일반")
+    out = stats.character_stats("테스트맨")       # 이름은 공용 스키마의 게임 데이터에서 읽음
+    assert "일반 스쿼드" in out and "RP 구분 없음" in out
+    assert "티어·RP로 나눠 볼 수 없습니다" in stats.character_stats("테스트맨", tier="골드")
+    ranked = MetaStats(meta_db).character_stats("테스트맨")
+    assert "일반 스쿼드" not in ranked

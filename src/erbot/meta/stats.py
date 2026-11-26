@@ -124,9 +124,12 @@ class Totals:
 
 
 class MetaStats:
-    def __init__(self, db: Database) -> None:
+    def __init__(self, db: Database, mode: str = "랭크") -> None:
+        """mode: '랭크' 또는 '일반'. 일반이면 db는 일반 게임 스키마 연결(connect_normal)입니다."""
         self.db = db
         self.gd = GameData(db)
+        self.mode = mode
+        self.mode_label = f"{mode} 스쿼드"
 
     # --- 범위 -------------------------------------------------------------
     def patches(self) -> list[str]:
@@ -148,6 +151,8 @@ class MetaStats:
         return [p for p in all_patches if version_key(p) >= version_key(first)]
 
     def scope(self, version: str | None, min_rp: int | None, tier: str | None = None) -> Scope | str:
+        if self.mode != "랭크" and (tier or min_rp):
+            return "일반 게임은 RP가 오르내리지 않아 티어·RP로 나눠 볼 수 없습니다. tier·min_rp 없이 다시 조회하세요."
         patches = self.patches()
         if not patches:
             return "아직 모인 경기 통계가 없습니다(수집을 시작한 직후일 수 있어요)."
@@ -181,7 +186,8 @@ class MetaStats:
             labels.append(f"RP {min_rp // RP_BUCKET * RP_BUCKET:,} 이상")
         if high is not None and low >= high:
             return f"조건({', '.join(labels)})에 맞는 RP 구간이 없습니다."
-        return Scope(chosen, label, low, high, ", ".join(labels) or "전체 RP")
+        rp_label = ", ".join(labels) or ("전체 RP" if self.mode == "랭크" else "RP 구분 없음")
+        return Scope(chosen, label, low, high, rp_label)
 
     def tier_cutoffs(self) -> str:
         season = self.gd.current_season()
@@ -208,15 +214,20 @@ class MetaStats:
     def no_data(self, code: int, cname: str, scope: Scope) -> str:
         """표본이 없을 때. 모은 경기 전체에 한 번도 없으면 새 실험체일 가능성을 알려 줌."""
         ever = self.db.execute("SELECT 1 FROM mt_char_summary WHERE character = %s LIMIT 1", (code,)).fetchone()
-        note = "" if ever else (
-            "\n에리봇이 모은 경기 전체에 아직 이 실험체 기록이 없습니다."
-            " 새로 나온 실험체라면 랭크에서 고를 수 있게 되고 경기가 쌓인 뒤에 통계를 볼 수 있어요"
-            "(출시 직후에는 랭크에서 선택이 막히기도 함).")
+        if ever:
+            note = ""
+        elif self.mode == "랭크":
+            note = ("\n에리봇이 모은 랭크 경기 전체에 아직 이 실험체 기록이 없습니다."
+                    " 새로 나온 실험체라면 랭크에서 고를 수 있게 되고 경기가 쌓인 뒤에 통계를 볼 수 있어요"
+                    "(출시 직후에는 랭크에서 선택이 막히기도 함)."
+                    " 일반 게임 통계(mode='일반')에는 있을 수 있습니다.")
+        else:
+            note = "\n에리봇이 모은 일반 게임 전체에 아직 이 실험체 기록이 없습니다."
         return f"{cname}: {scope.label}, {scope.rp_label} 표본에 기록이 없습니다.{note}\n{self.footer(scope)}"
 
     def footer(self, scope: Scope) -> str:
         games, _ = self._games_in(scope)
-        return (f"📊 표본: {scope.label} 랭크 스쿼드 {games:,}경기(에리봇이 모은 표본), {scope.rp_label}. "
+        return (f"📊 표본: {scope.label} {self.mode_label} {games:,}경기(에리봇이 모은 표본), {scope.rp_label}. "
                 f"기준값(8팀 기준, 아무 정보 없이 고를 때): 승률 12.5%, TOP3 37.5%, 평균 4.5등\n"
                 f"{patch_mark(scope)}")
 

@@ -69,8 +69,16 @@ async def _collect(args: argparse.Namespace) -> None:
         if app.api is None:
             raise SystemExit("ER_API_KEY가 필요합니다.")
         s = app.settings
-        report = await collect_once(app.api, app.conn, max_games=args.games, daily_games=s.meta_daily_games,
-                                    keep_patches=s.meta_keep_patches)
+        if args.mode == "normal":
+            from erbot.common.db import connect_normal
+            from erbot.meta.collector import NORMAL
+
+            report = await collect_once(app.api, connect_normal(s.graph_db_url), max_games=args.games,
+                                        daily_games=s.meta_normal_daily_games, keep_patches=s.meta_keep_patches,
+                                        mode=NORMAL)
+        else:
+            report = await collect_once(app.api, app.conn, max_games=args.games, daily_games=s.meta_daily_games,
+                                        keep_patches=s.meta_keep_patches)
         print(report.summary())
 
 
@@ -193,8 +201,9 @@ def main() -> None:
     p.add_argument("--out", default="docs/EVAL_RESULTS.md", help="결과를 쓸 파일")
     p.set_defaults(func=_eval)
 
-    p = sub.add_parser("collect", help="메타 통계용 랭크 경기 수집(하루 한도 안에서)")
+    p = sub.add_parser("collect", help="메타 통계용 경기 수집(하루 한도 안에서)")
     p.add_argument("--games", type=int, default=3000, help="이번에 모을 최대 경기 수")
+    p.add_argument("--mode", choices=("ranked", "normal"), default="ranked", help="랭크(기본) 또는 일반 게임")
     p.set_defaults(func=_collect)
     sub.add_parser("meta-status", help="메타 수집 현황(경기 수, 용량, 최근 실행·API 한도 대기)").set_defaults(
         func=_meta_status)

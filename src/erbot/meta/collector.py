@@ -1,4 +1,8 @@
-"""랭크 경기 수집기.
+"""랭크(와 일반) 경기 수집기.
+
+mode=NORMAL이면 일반 스쿼드 경기를 모읍니다. 일반 경기는 seasonId가 0이라 시즌 대신 '이번 시즌 시작 이후'로 거르고,
+저장은 일반 게임 전용 스키마 연결(connect_normal)로 해서 랭크 표본과 섞이지 않습니다.
+티어 경계는 랭크 수집만 갱신합니다.
 
 ER Open API에는 '실험체 전체 승률' 같은 집계 API가 없어서, 경기를 표본으로 모아 직접 집계합니다.
 
@@ -33,8 +37,9 @@ from erbot.meta.tiers import save_cutoffs
 
 log = logging.getLogger(__name__)
 KST = timezone(timedelta(hours=9))
-RANKED, SQUAD = 3, 3
-COLLECT_LOCK = 20261125
+NORMAL, RANKED, SQUAD = 2, 3, 3
+COLLECT_LOCK = 20261125    # 모드마다 + mode
+MODE_KO = {NORMAL: "일반", RANKED: "랭크"}
 PATCH_HOUR_KST = 12        # 패치 당일 정오(점검 종료 무렵)부터 새 패치로 봅니다
 EXPAND_PER_GAME = 3        # 경기 하나에서 다음 출발점으로 쓸 참가자 수
 BACKOFF_FIRST = 300        # API 한도에 걸리면 처음 쉬는 시간(초)
@@ -54,9 +59,10 @@ class CollectReport:
     status: str = "done"
     message: str = ""
     patches: set[str] = field(default_factory=set)
+    mode: str = "랭크"
 
     def summary(self) -> str:
-        text = f"메타 수집: 새 경기 {self.games}, API 호출 {self.calls}, 상태 {self.status}"
+        text = f"메타 수집({self.mode}): 새 경기 {self.games}, API 호출 {self.calls}, 상태 {self.status}"
         if self.rate_limits:
             text += f", API 한도로 쉼 {self.rate_limits}번"
         return text + (f" ({self.message})" if self.message else "")
@@ -139,12 +145,34 @@ def extra(p: dict) -> tuple[int | None, int | None, int | None, str | None]:
     return p.get("playerDeaths"), p.get("monsterKill"), p.get("damageFromPlayer"), skill_order(p)
 
 
-def valid_game(players: list[dict], season_id: int) -> bool:
+def in_season(g: dict, mode: int, season_id: int, season_start: datetime | None) -> bool:
+    """랭크는 seasonId로, 일반(seasonId 0)은 이번 시즌 시작 이후 경기인지로."""
+    if mode == RANKED:
+        return g.get("seasonId") == season_id
+    if season_start is None or not g.get("startDtm"):
+        return False
+    try:
+        return parse_time(g["startDtm"]) >= season_start
+    except ValueError:
+        return False
+
+
+def valid_game(players: list[dict], season_id: int, mode: int = RANKED, season_start: datetime | None = None) -> bool:
     if len(players) < 6:
         return False
     first = players[0]
-    return (first.get("matchingMode") == RANKED and first.get("matchingTeamMode") == SQUAD
-            and first.get("seasonId") == season_id and not any(p.get("botAdded") for p in players))
+    return (first.get("matchingMode") == mode and first.get("matchingTeamMode") == SQUAD
+            and in_season(first, mode, season_id, season_start) and not any(p.get("botAdded") for p in players))
+
+
+def _season_start(season) -> datetime | None:
+    """gd_season.start_at('2026-11-19T...' 등) -> 한국 시간 aware datetime."""
+    raw = str(season["start_at"] or "")
+    try:
+        when = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=KST)
 
 
 class Frontier:
@@ -184,9 +212,10 @@ class Frontier:
 class MetaCollector:
     def __init__(self, api: ErApiClient, db: Database, *, daily_games: int = 3000, pause: float = 0.4,
                  backoff_first: float = BACKOFF_FIRST, backoff_max: float = BACKOFF_MAX,
-                 frontier: Frontier | None = None) -> None:
+                 frontier: Frontier | None = None, mode: int = RANKED) -> None:
         self.api = api
         self.db = db
+        self.mode = mode
         self.frontier = frontier if frontier is not None else Frontier()
         self.backoff_first = backoff_first
         self.backoff_max = backoff_max
@@ -244,8 +273,8 @@ class MetaCollector:
         return patch
 
     async def run(self, max_games: int) -> CollectReport:
-        report = CollectReport()
-        lock = self.db.execute("SELECT pg_try_advisory_lock(%s)", (COLLECT_LOCK,)).fetchone()[0]
+        report = CollectReport(mode=MODE_KO.get(self.mode, str(self.mode)))
+        lock = self.db.execute("SELECT pg_try_advisory_lock(%s)", (COLLECT_LOCK + self.mode,)).fetchone()[0]
         if not lock:
             report.status, report.message = "skipped", "다른 수집기가 돌고 있음"
             return report
@@ -261,19 +290,22 @@ class MetaCollector:
                 " message = %s WHERE id = %s",
                 (report.games, report.calls, report.rate_limits, report.status, report.message[:500], log_id))
             self._log_id = None
-            self.db.execute("SELECT pg_advisory_unlock(%s)", (COLLECT_LOCK,))
+            self.db.execute("SELECT pg_advisory_unlock(%s)", (COLLECT_LOCK + self.mode,))
         return report
 
     async def _rankers(self, report: CollectReport, season_id: int) -> list[str]:
         """상위 랭커 목록을 받아 데미갓·이터니티 경계 RP를 갱신하고, 아직 안 들른 닉네임을 섞어 돌려줍니다."""
         top = await self._call(report, self.api.top_rankers, season_id)
-        save_cutoffs(self.db, season_id, top)
+        if self.mode == RANKED:
+            save_cutoffs(self.db, season_id, top)
         names = [r.get("nickname") for r in top]
         names = [n for n in names if n and not self.frontier.recently_visited(n)]
         random.shuffle(names)
         return names
 
     def _cutoffs_stale(self, season_id: int) -> bool:
+        if self.mode != RANKED:   # 일반 수집은 출발점이 떨어졌을 때만 랭커 목록을 받음
+            return False
         row = self.db.execute("SELECT min(updated_at) > now() - interval '50 minutes' FROM mt_tier_cutoff"
                               " WHERE season_id = %s", (season_id,)).fetchone()
         return not row[0]
@@ -288,6 +320,7 @@ class MetaCollector:
         if season is None:
             raise ErApiError("현재 시즌을 모릅니다(게임 데이터 동기화 필요)")
         season_id = season["season_id"]
+        season_start = _season_start(season)
         calendar = PatchCalendar(self.db)
 
         frontier = self.frontier
@@ -313,8 +346,8 @@ class MetaCollector:
                     games, _ = await self._call(report, self.api.user_games, uid)
                 except ErApiNotFound:
                     continue   # 그사이 닉네임이 바뀜
-                ids = [g["gameId"] for g in games if g.get("matchingMode") == RANKED
-                       and g.get("matchingTeamMode") == SQUAD and g.get("seasonId") == season_id]
+                ids = [g["gameId"] for g in games if g.get("matchingMode") == self.mode
+                       and g.get("matchingTeamMode") == SQUAD and in_season(g, self.mode, season_id, season_start)]
                 known = self._known(ids)
                 queue.extend(i for i in ids if i not in known)
                 continue
@@ -322,7 +355,7 @@ class MetaCollector:
             if self._known([game_id]):
                 continue
             players = await self._call(report, self.api.game, game_id)
-            if not valid_game(players, season_id):
+            if not valid_game(players, season_id, self.mode, season_start):
                 report.skipped += 1
                 continue
             report.patches.add(self._save(game_id, players, season_id, calendar))

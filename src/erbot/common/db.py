@@ -5,6 +5,9 @@
 - gd_: 게임 데이터(ER Open API의 데이터 테이블과 한국어 이름)
 - pn_: 패치노트(글, 엔티티, 변경 줄, 개발자 코멘트)
 - mt_: 메타 통계(랭크 경기 표본과 요약표). 닉네임은 저장하지 않습니다
+  일반 게임 표본은 같은 mt_ 테이블을 `erbot_normal` 스키마에 따로 둡니다(connect_normal). 그 연결은
+  search_path가 `erbot_normal, erbot_data`라서 mt_는 일반 게임 것을, gd_·pn_은 공용 것을 읽습니다.
+  그래서 통계 코드는 그대로 쓰고 랭크 통계에는 일반 게임이 섞이지 않습니다.
 
 이 데이터베이스는 기본 search_path의 맨 앞이 ag_catalog라서(docker/graphdb/init.sql), 스키마를 정하지 않고
 테이블을 만들면 ag_catalog에 들어갑니다. 그래서 연결할 때 search_path를 `erbot_data` 하나로 고정합니다.
@@ -17,6 +20,7 @@ import psycopg
 from psycopg import sql
 
 SCHEMA = "erbot_data"
+NORMAL_SCHEMA = "erbot_normal"   # 일반 게임 표본(mt_ 테이블만)
 _SCHEMA_LOCK = 20261124   # 여러 프로세스가 동시에 테이블을 만들지 않도록 잡는 advisory lock 번호
 
 # 외래 키는 커밋할 때 검사합니다(DEFERRABLE INITIALLY DEFERRED). ON DELETE CASCADE는 그대로 바로 동작합니다.
@@ -253,6 +257,10 @@ CREATE TABLE IF NOT EXISTS pn_comment (
 """
 
 
+# 메타 통계 테이블만(일반 게임 스키마에 만듦)
+META_TABLES = TABLES[TABLES.index("-- 메타 통계"):TABLES.index("-- 봇 사용 기록")]
+
+
 class DatabaseUnavailable(RuntimeError):
     pass
 
@@ -285,11 +293,15 @@ class Database:
     - 연결이 끊기면 다음 호출에서 다시 붙습니다.
     """
 
-    def __init__(self, url: str | None, schema: str = SCHEMA) -> None:
+    def __init__(self, url: str | None, schema: str = SCHEMA, *, also_read: tuple[str, ...] = (),
+                 ddl: str = TABLES) -> None:
+        """also_read: schema 다음에 search_path에 붙일 스키마(만들지 않고 읽기만). ddl: schema에 만들 테이블."""
         if not url:
             raise DatabaseUnavailable("DB 설정(GRAPH_DB_URL 또는 GRAPH_DB_PASSWORD)이 없습니다.")
         self.url = url
         self.schema = schema
+        self.search_path = ",".join((schema, *also_read))
+        self.ddl = ddl
         self._conn = self._open()   # 바로 연결해서 설정이 틀렸으면 여기서 알립니다
 
     @property
@@ -302,13 +314,13 @@ class Database:
         try:
             # search_path를 접속 옵션으로 고정합니다. 트랜잭션이 되돌려져도, RESET을 해도 이 값으로 남습니다.
             conn = psycopg.connect(self.url, autocommit=True, connect_timeout=5, row_factory=_row_factory,
-                                   options=f"-c search_path={self.schema}")
+                                   options=f"-c search_path={self.search_path}")
         except psycopg.OperationalError as exc:
             raise DatabaseUnavailable(f"DB에 연결하지 못했습니다: {exc.__class__.__name__}") from exc
         with conn.transaction():
             conn.execute("SELECT pg_advisory_xact_lock(%s)", (_SCHEMA_LOCK,))
             conn.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(self.schema)))
-            conn.execute(TABLES)
+            conn.execute(self.ddl)
         return conn
 
     def execute(self, query: str, params=None) -> psycopg.Cursor:
@@ -340,3 +352,8 @@ class Database:
 def connect(url: str | None, schema: str = SCHEMA) -> Database:
     """DB에 붙고 테이블을 준비합니다. 주소가 없거나 연결하지 못하면 DatabaseUnavailable."""
     return Database(url, schema)
+
+
+def connect_normal(url: str | None, base: str = SCHEMA, schema: str = NORMAL_SCHEMA) -> Database:
+    """일반 게임 표본용 연결: mt_ 테이블은 schema에, 게임 데이터·패치노트는 base에서 읽습니다."""
+    return Database(url, schema, also_read=(base,), ddl=META_TABLES)
