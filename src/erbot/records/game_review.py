@@ -86,6 +86,35 @@ class GameReview:
                 return Baseline(f"{patch} 패치 {label}", g, r["w"] / g, r["rs"] / g, r["tk"] / g, r["dmg"] / g)
         return None
 
+    def _placement_line(self, me: dict, patch: str, character: int, weapon: int, rp: int | None) -> str | None:
+        """같은 순위대(1~3등 / 4~6등 / 7~8등)에서 같은 실험체·무기를 한 사람들과 딜·TK·분당 딜·데스 비교.
+        전체 평균에는 일찍 탈락한 판이 섞여 있어서, 오래 산 판일수록 '평균보다 높게' 나오는 문제를 피합니다."""
+        rank = me.get("gameRank") or 8
+        low, high, label = (1, 3, "1~3등") if rank <= 3 else (4, 6, "4~6등") if rank <= 6 else (7, 8, "7~8등")
+        sql = ("SELECT count(*), avg(damage), avg(team_kill), avg(damage * 60.0 / play_seconds), avg(deaths)"
+               " FROM mt_player p JOIN mt_game g USING (game_id) WHERE g.patch = %s AND p.character = %s"
+               " AND p.weapon = %s AND p.game_rank BETWEEN %s AND %s AND p.play_seconds >= 180")
+        params: list = [patch, character, weapon, low, high]
+        r = None
+        if rp is not None:
+            r = self.db.execute(sql + " AND p.mmr_before BETWEEN %s AND %s",
+                                [*params, rp - TIER_SPAN, rp + TIER_SPAN]).fetchone()
+        scope = "비슷한 RP"
+        if r is None or r[0] < MIN_SAMPLE:
+            r, scope = self.db.execute(sql, params).fetchone(), "전체 RP"
+        if r[0] < MIN_SAMPLE:
+            return None
+        dmg, tk = me.get("damageToPlayer") or 0, me.get("teamKill") or 0
+        seconds = me.get("playTime") or me.get("duration") or 0
+        per_min = dmg * 60 / seconds if seconds else None
+        line = (f"- 같은 순위대({label})·{scope} 평균 {r[0]:,}판과 비교: 딜 {dmg:,}{_vs(dmg, r[1])}"
+                f" | TK {tk}{_vs(tk, r[2])}")
+        if per_min is not None and r[3]:
+            line += f" | 분당 딜 {per_min:,.0f}{_vs(per_min, r[3])}"
+        if r[4] is not None:
+            line += f" | 데스 {me.get('playerDeaths', 0)} (평균 {r[4]:.1f})"
+        return line
+
     def _vision_line(self, me: dict, patch: str, character: int, weapon: int, rp: int | None) -> str | None:
         """이 판 시야 점수·분당 시야를 같은 실험체·무기·비슷한 RP 평균과 비교."""
         view, seconds = me.get("viewContribution"), me.get("playTime") or me.get("duration")
@@ -148,7 +177,8 @@ class GameReview:
         head += f" | {patch} 패치" if patch else ""
         # duration은 사람마다 자기가 게임에 있던 시간이라, 가장 긴 값이 경기 길이
         length = max((p.get("duration") or 0) for p in players)
-        head += f" | {round(length / 60)}분 | {len(players)}명"
+        teams = len({p.get("teamNumber") for p in players if p.get("teamNumber") is not None}) or len(players)
+        head += f" | {round(length / 60)}분 | {len(players)}명 {teams}팀(3인 1팀, 순위는 팀 순위)"
         if avg_mmr:
             head += f" | 평균 RP {avg_mmr:,}({tier_of(avg_mmr, cut)})"
 
@@ -164,7 +194,8 @@ class GameReview:
         cname, wname = gd.character_name(char), gd.weapon_name(weapon)
         rp = me.get("mmrBefore")
         out = [head, f"\n[{me.get('nickname')}의 기록]"]
-        rank_line = f"- {cname}({wname}) Lv.{me.get('characterLevel', 0)} | 순위 #{me.get('gameRank')}"
+        rank_line = (f"- {cname}({wname}) Lv.{me.get('characterLevel', 0)} | 팀 순위 {me.get('gameRank')}등"
+                     f" / {teams}팀")
         if me.get("victory"):
             rank_line += " 🏆"
         if ranked_squad and rp is not None:
@@ -207,7 +238,7 @@ class GameReview:
         share = _pct((me.get("damageToPlayer") or 0) / team_dmg)
         mates_text = ", ".join(f"{gd.character_name(p.get('characterNum'))} 딜 {p.get('damageToPlayer', 0):,}"
                                f" K {p.get('playerKill', 0)}" for p in mates)
-        out.append(f"- 딜량 {my_dmg_rank}위 / {len(players)}명, 팀 딜 중 {share} (팀원: {mates_text})")
+        out.append(f"- 개인 딜량 {my_dmg_rank}위 / {len(players)}명, 팀 딜 중 {share} (팀원: {mates_text})")
         winners = [p for p in players if p.get("gameRank") == 1]
         if winners and not me.get("victory"):
             w_avg = sum(p.get("damageToPlayer") or 0 for p in winners) / len(winners)
@@ -224,11 +255,11 @@ class GameReview:
         if base is None:
             out.append(f"- {cname}({wname})는 {patch} 패치 표본이 {MIN_SAMPLE}판보다 적어 비교하지 않습니다.")
         else:
-            out.append(f"- 기준: {base.label} {cname}({wname}) {base.games:,}판 | 승률 {_pct(base.win)}"
-                       f" · 평균 #{base.avg_rank:.2f} · 평균 TK {base.avg_tk:.1f} · 평균 딜 {base.avg_damage:,.0f}")
-            out.append(f"- 이 판: 순위 #{me.get('gameRank')} (평균 #{base.avg_rank:.2f})"
-                       f" | TK {me.get('teamKill', 0)}{_vs(me.get('teamKill') or 0, base.avg_tk)}"
-                       f" | 딜 {me.get('damageToPlayer', 0):,}{_vs(me.get('damageToPlayer') or 0, base.avg_damage)}")
+            out.append(f"- 전체 평균: {base.label} {cname}({wname}) {base.games:,}판 | 승률 {_pct(base.win)}"
+                       f" · 평균 {base.avg_rank:.2f}등 (이 판 {me.get('gameRank')}등)")
+        group = self._placement_line(me, patch, char, weapon, rp)
+        if group:
+            out.append(group)
 
         vision_line = self._vision_line(me, patch, char, weapon, rp)
         if vision_line:

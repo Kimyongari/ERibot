@@ -165,6 +165,11 @@ CREATE INDEX IF NOT EXISTS mt_player_character ON mt_player(character);
 ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS view_score INTEGER;     -- 시야 점수(API viewContribution)
 ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS cameras SMALLINT;       -- 설치한 카메라 수
 ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS play_seconds INTEGER;   -- 그 플레이어가 게임에 있던 시간
+-- 2026-11-26 추가(성향 분석, 스킬 순서). 그 전 경기는 `erbot meta-backfill`로 채움, 못 받으면 skill_order = '-'
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS deaths SMALLINT;
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS monster_kill SMALLINT;
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS damage_taken INTEGER;   -- 플레이어에게 받은 피해
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS skill_order TEXT;       -- 레벨업마다 찍은 칸(P/Q/W/E/R/D), 예: EQWQPRQ
 -- 요약표: 패치 x 실험체 x 무기 x RP 구간(1000 단위, 모르면 -1)
 CREATE TABLE IF NOT EXISTS mt_char_summary (
     patch        TEXT NOT NULL,
@@ -236,6 +241,7 @@ CREATE TABLE IF NOT EXISTS bot_usage (
     answer_chars       INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS bot_usage_at ON bot_usage(at);
+ALTER TABLE bot_usage ADD COLUMN IF NOT EXISTS answer TEXT;   -- 봇이 보낸 답(앞 3000자), 품질 점검용
 
 -- 개발자 코멘트(변경 의도)
 CREATE TABLE IF NOT EXISTS pn_comment (

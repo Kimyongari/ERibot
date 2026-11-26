@@ -54,6 +54,23 @@ async def get_recent_matches(nickname: str, count: int = 20) -> str:
 
 
 @mcp.tool()
+async def analyze_player_style(nickname: str) -> str:
+    """닉네임의 이번 시즌 최근 랭크 경기로 플레이 성향을 분석합니다. 같은 실험체·비슷한 RP 평균과 견준 지표
+    (평균 등수, TOP3, TK, 킬, 데스, 분당 딜·받은 피해·시야·야생동물, 판당 RP)와 규칙으로 정한 성향
+    (캐리형/공격형/안정형/고전 중/균형형, 점수 효율형, 시야, 노출, 파밍), 보완 후보를 돌려줍니다.
+    'OO 객관적 평가', 'OO 분석해줘', 'OO 어떤 스타일이야?', 'OO 뭐가 부족해?'에 씁니다."""
+    from erbot.records.style import analyze_style
+
+    try:
+        service = _service()
+        return analyze_style(service.conn, await service.report(nickname, 20))
+    except PlayerNotFound:
+        return f"'{nickname}' 닉네임을 찾지 못했습니다. 게임 안 표기와 똑같은지 확인해 달라고 안내하세요."
+    except ErApiError as exc:
+        return f"전적 API 오류: {exc}. 잠시 뒤 다시 시도하도록 안내하세요."
+
+
+@mcp.tool()
 async def get_game_feedback(game_id: int, nickname: str | None = None) -> str:
     """경기 번호(gameId) 한 판을 닉네임 기준으로 분석할 근거: 순위·RP 변화, TK/K/A/데스·딜·받은 피해·CC,
     야생동물·크레딧·제작, 쓰러진 원인, 같은 판 안 딜 순위·팀 안 비중·우승 팀과 차이,

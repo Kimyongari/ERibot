@@ -2,7 +2,7 @@
 
 - 기록은 bot_usage 테이블 한 곳에 쌓고, `erbot usage`로 봅니다.
 - 기록이 실패해도 답장은 그대로 나가야 하므로 예외를 삼키고 로그만 남깁니다.
-- KEEP_DAYS가 지난 기록은 정기 동기화 때 지웁니다(질문 원문과 디스코드 이름이 들어 있어서 오래 두지 않음).
+- KEEP_DAYS가 지난 기록은 정기 동기화 때 지웁니다(질문·답 원문과 디스코드 이름이 들어 있어서 오래 두지 않음).
 """
 
 import logging
@@ -15,6 +15,7 @@ from erbot.common.db import Database
 log = logging.getLogger(__name__)
 KEEP_DAYS = 90
 MAX_INPUT = 500
+MAX_ANSWER = 3000
 
 
 @dataclass
@@ -33,6 +34,7 @@ class UsageEvent:
     completion_tokens: int = 0
     ms: int = 0
     answer_chars: int = 0
+    answer: str = ""
 
 
 def event_from(source: discord.Interaction | discord.Message, kind: str, text: str) -> UsageEvent:
@@ -53,10 +55,11 @@ class UsageLog:
         try:
             self.db.execute(
                 "INSERT INTO bot_usage(kind, user_id, user_name, guild_id, guild_name, channel_id, input, status,"
-                " tools, prompt_tokens, cached_tokens, completion_tokens, ms, answer_chars)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                " tools, prompt_tokens, cached_tokens, completion_tokens, ms, answer_chars, answer)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (e.kind, e.user_id, e.user_name, e.guild_id, e.guild_name, e.channel_id, e.input[:MAX_INPUT],
-                 e.status, e.tools, e.prompt_tokens, e.cached_tokens, e.completion_tokens, e.ms, e.answer_chars))
+                 e.status, e.tools, e.prompt_tokens, e.cached_tokens, e.completion_tokens, e.ms, e.answer_chars,
+                 e.answer[:MAX_ANSWER] or None))
         except Exception:
             log.exception("사용 기록 저장 실패")
 

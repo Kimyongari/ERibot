@@ -79,6 +79,16 @@ class MatchRecord:
     items: list[str]
     season_id: int | None = None
     first_items: dict[str, str] = field(default_factory=dict)   # 칸 -> 처음 낀 에픽 이상 장비
+    character_code: int | None = None
+    weapon_code: int | None = None
+    mmr_before: int | None = None
+    view_score: int | None = None       # 시야 점수
+    monster_kill: int | None = None     # 야생동물 처치
+    damage_taken: int | None = None     # 플레이어에게 받은 피해
+    item_codes: list[int] = field(default_factory=list)          # 최종 장비 코드(무기, 옷, 머리, 팔, 다리 순)
+    item_grades: list[str | None] = field(default_factory=list)  # items와 같은 순서의 등급(Mythic, Legend ...)
+    core_trait_code: int | None = None
+    core_trait_group: str | None = None                          # 파괴/저항/지원/혼돈
 
     @property
     def played_at(self) -> str:
@@ -290,4 +300,14 @@ class RecordsService:
             items=items,
             season_id=g.get("seasonId"),
             first_items=first,
+            character_code=g.get("characterNum"),
+            weapon_code=g.get("bestWeapon"),
+            mmr_before=g.get("mmrBefore") if ranked else None,
+            view_score=g.get("viewContribution"),
+            monster_kill=g.get("monsterKill"),
+            damage_taken=g.get("damageFromPlayer"),
+            item_codes=[int(equipment[s]) for s in EQUIPMENT_SLOTS if equipment.get(s)],
+            item_grades=[gd.item_grade(int(equipment[s])) for s in EQUIPMENT_SLOTS if equipment.get(s)],
+            core_trait_code=core,
+            core_trait_group=gd.trait_group(core) if core else None,
         )

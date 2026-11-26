@@ -60,6 +60,13 @@ class GameData:
     def item_name(self, code: int | None) -> str:
         return self.item_names.get(code or -1, f"아이템#{code}")
 
+    @cached_property
+    def item_grades(self) -> dict[int, str]:
+        return {r["code"]: r["grade"] for r in self.conn.execute("SELECT code, grade FROM gd_item")}
+
+    def item_grade(self, code: int | None) -> str | None:
+        return self.item_grades.get(code or -1)
+
     def trait_name(self, code: int | None) -> str:
         return self.trait_names.get(code or -1, f"특성#{code}")
 

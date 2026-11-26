@@ -106,13 +106,37 @@ def player_row(game_id: int, slot: int, p: dict) -> tuple:
     return (game_id, slot, p["characterNum"], p.get("bestWeapon") or 0, p["gameRank"], bool(p.get("victory")),
             p.get("mmrBefore"), p.get("mmrGain"), p.get("teamKill"), p.get("playerKill"),
             p.get("playerAssistant"), p.get("damageToPlayer"), p.get("traitFirstCore") or None,
-            items("equipFirstItemForLog"), items("equipment"), *vision(p))
+            items("equipFirstItemForLog"), items("equipment"), *vision(p), *extra(p))
 
 
 def vision(p: dict) -> tuple[int | None, int, int | None]:
     """(시야 점수, 설치한 카메라 수, 게임에 있던 초)."""
     cameras = (p.get("addTelephotoCamera") or 0) + (p.get("addSurveillanceCamera") or 0)
     return p.get("viewContribution"), cameras, p.get("playTime") or p.get("duration")
+
+
+# 스킬 그룹 코드 1CCCS00의 S: 1 패시브, 2 Q, 3 W, 4 E, 5 R. 3으로 시작하는 코드는 무기 스킬(D)
+SKILL_SLOT = {"1": "P", "2": "Q", "3": "W", "4": "E", "5": "R"}
+
+
+def skill_order(p: dict) -> str | None:
+    """레벨업 순서대로 찍은 칸. {'1': 1090400, '2': 1090200, ...} -> 'EQ...'."""
+    raw = p.get("skillOrderInfo")
+    if not raw:
+        return None
+    out = []
+    for _, code in sorted(raw.items(), key=lambda kv: int(kv[0])):
+        text = str(code)
+        if text.startswith("3"):
+            out.append("D")
+        elif len(text) == 7 and text.startswith("1"):
+            out.append(SKILL_SLOT.get(text[4], "?"))
+    return "".join(out) or None
+
+
+def extra(p: dict) -> tuple[int | None, int | None, int | None, str | None]:
+    """(데스, 야생동물 처치, 받은 피해, 스킬 순서)."""
+    return p.get("playerDeaths"), p.get("monsterKill"), p.get("damageFromPlayer"), skill_order(p)
 
 
 def valid_game(players: list[dict], season_id: int) -> bool:
@@ -213,7 +237,8 @@ class MetaCollector:
             self.db.executemany(
                 "INSERT INTO mt_player(game_id, slot, character, weapon, game_rank, victory, mmr_before, mmr_gain,"
                 " team_kill, kills, assists, damage, core_trait, first_items, final_items, view_score, cameras,"
-                " play_seconds) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                " play_seconds, deaths, monster_kill, damage_taken, skill_order)"
+                " VALUES (" + ", ".join(["%s"] * 22) + ")"
                 " ON CONFLICT DO NOTHING",
                 [player_row(game_id, i, p) for i, p in enumerate(players)])
         return patch

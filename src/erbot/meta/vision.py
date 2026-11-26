@@ -5,7 +5,7 @@
 한 번 더 비교해 생존 시간의 영향을 덜어 냅니다. 요약표가 아니라 경기 단위 기록이라 남아 있는 패치만 볼 수 있습니다.
 """
 
-from erbot.meta.stats import MetaStats, Scope, pct
+from erbot.meta.stats import MetaStats, Scope, patch_mark, pct
 from erbot.meta.tiers import TIERS
 
 GROUPS = 5            # 5분위
@@ -13,10 +13,15 @@ MIN_ROWS = 100        # 이보다 적으면 분위 비교를 하지 않음
 MIN_SECONDS = 180     # 3분도 못 있은 판(초반 탈락·이탈)은 분당 값이 튀어서 뺌
 
 
-def _where(scope: Scope, character: int | None) -> tuple[str, list]:
-    sql = (" FROM mt_player p JOIN mt_game g USING (game_id) WHERE g.patch = ANY(%s) AND p.view_score >= 0"
-           " AND p.play_seconds >= %s")
-    params: list = [scope.patches, MIN_SECONDS]
+def _where(scope: Scope, character: int | None, min_seconds: int = MIN_SECONDS,
+           require_vision: bool = True) -> tuple[str, list]:
+    sql = " FROM mt_player p JOIN mt_game g USING (game_id) WHERE g.patch = ANY(%s)"
+    params: list = [scope.patches]
+    if require_vision:
+        sql += " AND p.view_score >= 0"
+    if min_seconds:
+        sql += " AND p.play_seconds >= %s"
+        params.append(min_seconds)
     if scope.min_bucket >= 0:
         sql += " AND p.mmr_before >= %s"
         params.append(scope.min_bucket)
@@ -83,6 +88,26 @@ def vision_stats(stats: MetaStats, character: str | None = None, version: str | 
                 gain = f" · 평균 RP {r[7]:+.1f}" if r[7] is not None else ""
                 out.append(f"  {r[0]}. {fmt(r[1])}~{fmt(r[2])}: 평균 순위 #{r[4]:.2f} · 승률 {pct(r[5])}"
                            f" · TOP3 {pct(r[6])}{gain} ({r[8]:,}개)")
+    if head[0] >= MIN_ROWS:
+        band = ("CASE WHEN p.play_seconds < 600 THEN 1 WHEN p.play_seconds < 900 THEN 2"
+                " WHEN p.play_seconds < 1200 THEN 3 ELSE 4 END")
+        rows = db.execute(
+            "SELECT b, t, count(*), avg(rank), avg(win::int), avg(v) FROM (SELECT " + band + " b,"
+            " ntile(3) OVER (PARTITION BY " + band + " ORDER BY p.view_score) t, p.game_rank rank, p.victory win,"
+            " p.view_score v" + where + ") x WHERE t IN (1, 3) GROUP BY b, t ORDER BY b, t", params).fetchall()
+        by_band: dict[int, dict[int, tuple]] = {}
+        for r in rows:
+            by_band.setdefault(r[0], {})[r[1]] = r
+        names = {1: "10분 전 탈락", 2: "10~15분", 3: "15~20분", 4: "20분 이상"}
+        lines = []
+        for b, d in sorted(by_band.items()):
+            if 1 in d and 3 in d and min(d[1][2], d[3][2]) >= 30:
+                lo, hi = d[1], d[3]
+                lines.append(f"  {names[b]}: 시야 하위 1/3(평균 {lo[5]:.0f}) {lo[3]:.2f}등·승률 {pct(lo[4])}"
+                             f" vs 상위 1/3(평균 {hi[5]:.0f}) {hi[3]:.2f}등·승률 {pct(hi[4])}")
+        if lines:
+            out.append("[같은 생존 시간대끼리 비교: 시야 하위 1/3 vs 상위 1/3]")
+            out += lines
     if not tier and not min_rp:
         rows = db.execute(
             f"SELECT {_tier_case()} t, count(*), avg(p.view_score), avg({per_min}), avg(p.cameras)" + where
@@ -101,7 +126,8 @@ def vision_stats(stats: MetaStats, character: str | None = None, version: str | 
                 return ", ".join(f"{stats.gd.character_name(r[0])} {r[2]:.2f}" for r in rs)
             out.append(f"- 분당 시야가 높은 실험체: {names(rows[:5])}")
             out.append(f"- 분당 시야가 낮은 실험체: {names(rows[-5:][::-1])}")
-    out.append("주의: 시야 점수는 오래 살아남을수록 쌓여서 순위와 저절로 엮입니다. 생존 시간을 덜어 낸 '분당 시야'"
-               " 쪽이 시야 자체의 효과에 더 가깝고, 그래도 상관관계일 뿐 원인이라고 단정할 수는 없습니다.")
+    out.append("주의: 시야 점수는 오래 살아남을수록 쌓여서 순위와 저절로 엮입니다. '같은 생존 시간대끼리 비교'와"
+               " '분당 시야'가 시야 자체의 효과에 더 가깝고, 그래도 상관관계일 뿐 원인이라고 단정할 수는 없습니다.")
     out.append(f"📊 표본: {scope.label} 랭크 스쿼드(에리봇이 모은 경기 단위 기록), 시야 점수 = API viewContribution")
+    out.append(patch_mark(scope))
     return "\n".join(out)

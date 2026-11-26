@@ -1,4 +1,5 @@
-"""이미 모은 경기에 나중에 추가한 값(시야 점수, 카메라, 게임에 있던 시간)을 채웁니다.
+"""이미 모은 경기에 나중에 추가한 값(시야 점수, 카메라, 게임에 있던 시간, 데스, 야생동물, 받은 피해,
+스킬 순서)을 채웁니다.
 
 경기 상세를 다시 받아야 해서 경기마다 API 호출 1번입니다(초당 1회 한도를 봇과 나눠 씀).
 API 한도에 걸리면 멈추지 않고 기다렸다가 이어 갑니다. 기다린 횟수는 결과에 남깁니다.
@@ -11,10 +12,11 @@ from dataclasses import dataclass
 
 from erbot.common.db import Database
 from erbot.common.er_api import ErApiClient, ErApiError, ErApiNotFound, ErApiRateLimited
-from erbot.meta.collector import vision
+from erbot.meta.collector import extra, vision
 
 log = logging.getLogger(__name__)
 UNAVAILABLE = -1   # 경기를 다시 받지 못해 채울 수 없음(다시 시도하지 않음)
+NO_SKILLS = "-"
 
 
 @dataclass
@@ -49,11 +51,11 @@ def _match(stored: list, players: list[dict]) -> dict[int, dict]:
     return out
 
 
-async def backfill_vision(api: ErApiClient, db: Database, max_games: int | None = None, *,
+async def backfill_details(api: ErApiClient, db: Database, max_games: int | None = None, *,
                           backoff_first: float = 60, backoff_max: float = 900) -> BackfillReport:
     report = BackfillReport()
     ids = [r[0] for r in db.execute(
-        "SELECT DISTINCT game_id FROM mt_player WHERE view_score IS NULL ORDER BY game_id DESC"
+        "SELECT DISTINCT game_id FROM mt_player WHERE view_score IS NULL OR skill_order IS NULL ORDER BY game_id DESC"
         + (" LIMIT %s" if max_games else ""), (max_games,) if max_games else None).fetchall()]
     log.info("시야 채우기: 대상 %d경기", len(ids))
     for n, game_id in enumerate(ids, 1):
@@ -82,10 +84,13 @@ async def backfill_vision(api: ErApiClient, db: Database, max_games: int | None 
         found = _match(stored, players) if players else {}
         rows = []
         for r in stored:
-            view, cameras, seconds = vision(found[r["slot"]]) if r["slot"] in found else (None, None, None)
-            rows.append((UNAVAILABLE if view is None else view, cameras, seconds, game_id, r["slot"]))
-        db.executemany("UPDATE mt_player SET view_score = %s, cameras = %s, play_seconds = %s"
-                       " WHERE game_id = %s AND slot = %s", rows)
+            p = found.get(r["slot"])
+            view, cameras, seconds = vision(p) if p else (None, None, None)
+            deaths, monsters, taken, skills = extra(p) if p else (None, None, None, None)
+            rows.append((UNAVAILABLE if view is None else view, cameras, seconds, deaths, monsters, taken,
+                         skills or NO_SKILLS, game_id, r["slot"]))
+        db.executemany("UPDATE mt_player SET view_score = %s, cameras = %s, play_seconds = %s, deaths = %s,"
+                       " monster_kill = %s, damage_taken = %s, skill_order = %s WHERE game_id = %s AND slot = %s", rows)
         if found:
             report.games += 1
             report.players += len(found)
@@ -94,3 +99,6 @@ async def backfill_vision(api: ErApiClient, db: Database, max_games: int | None 
         if n % 200 == 0:
             log.info("시야 채우기 진행: %d/%d경기 (%s)", n, len(ids), report)
     return report
+
+
+backfill_vision = backfill_details   # 예전 이름

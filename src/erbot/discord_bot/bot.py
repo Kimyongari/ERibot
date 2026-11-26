@@ -82,6 +82,7 @@ class ErBot(commands.Bot):
         text = await self._answer(key, event)
         event.ms = round((time.monotonic() - start) * 1000)
         event.answer_chars = len(text)
+        event.answer = text
         self.usage.record(event)
         return text
 

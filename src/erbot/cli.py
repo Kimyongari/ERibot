@@ -9,9 +9,10 @@
   erbot collect [--games N]          메타 통계용 랭크 경기 수집 (하루 한도 안에서)
   erbot meta-status                  메타 수집 현황
   erbot meta-rebuild                 남아 있는 경기로 통계 요약표 다시 만들기(RP 구간 단위를 바꾼 뒤 등)
-  erbot meta-backfill [--max N]      이미 모은 경기에 시야 점수 채우기(경기당 API 1번)
+  erbot meta-backfill [--max N]      이미 모은 경기에 시야·스킬 순서 등 채우기(경기당 API 1번)
   erbot stats                        저장 현황
   erbot usage [--days N] [--recent N] 봇 사용 기록(누가, 어디서, 무엇을)
+  erbot announce "글" [--channel ID] [--dry-run]  봇을 쓰는 채널에 공지(배포 전·후 알림)
   erbot bot                          디스코드 봇 실행
 """
 
@@ -107,12 +108,27 @@ async def _usage(args: argparse.Namespace) -> None:
 
 
 async def _meta_backfill(args: argparse.Namespace) -> None:
-    from erbot.meta.backfill import backfill_vision
+    from erbot.meta.backfill import backfill_details
 
     async with open_app(with_agent=False) as app:
         if app.api is None:
             raise SystemExit("ER_API_KEY 환경변수가 필요합니다.")
-        print(await backfill_vision(app.api, app.conn, args.max))
+        print(await backfill_details(app.api, app.conn, args.max))
+
+
+async def _announce(args: argparse.Namespace) -> None:
+    from erbot.config import get_settings
+    from erbot.discord_bot.announce import busiest_channels, send
+
+    async with open_app(with_agent=False) as app:
+        targets = [(c, "(지정)", 0) for c in args.channel] or busiest_channels(app.conn, args.days, args.min_uses)
+    for cid, guild, n in targets:
+        print(f"대상: {guild} 채널 {cid} (최근 사용 {n}건)")
+    if args.dry_run or not targets:
+        print("보내지 않음(--dry-run)" if targets else "보낼 채널이 없음")
+        return
+    for line in await send(require(get_settings().discord_token, "DISCORD_TOKEN"), [t[0] for t in targets], args.text):
+        print(line)
 
 
 async def _stats(_: argparse.Namespace) -> None:
@@ -165,7 +181,7 @@ def main() -> None:
         func=_meta_status)
     sub.add_parser("meta-rebuild", help="경기 단위 기록으로 통계 요약표 다시 만들기").set_defaults(func=_meta_rebuild)
 
-    p = sub.add_parser("meta-backfill", help="이미 모은 경기에 시야 점수 채우기(경기당 API 1번)")
+    p = sub.add_parser("meta-backfill", help="이미 모은 경기에 시야·스킬 순서 등 채우기(경기당 API 1번)")
     p.add_argument("--max", type=int, default=None, help="최대 몇 경기(기본: 전부)")
     p.set_defaults(func=_meta_backfill)
 
@@ -174,6 +190,13 @@ def main() -> None:
     p.add_argument("--days", type=int, default=7, help="최근 며칠(기본 7)")
     p.add_argument("--recent", type=int, default=20, help="최근 기록 몇 건을 함께 볼지(기본 20)")
     p.set_defaults(func=_usage)
+    p = sub.add_parser("announce", help="봇을 쓰는 채널에 공지 보내기(배포 전·후 알림)")
+    p.add_argument("text")
+    p.add_argument("--channel", type=int, action="append", default=[], help="보낼 채널 ID(여러 번 가능)")
+    p.add_argument("--days", type=int, default=7)
+    p.add_argument("--min-uses", type=int, default=5, help="이보다 적게 쓴 서버는 뺌")
+    p.add_argument("--dry-run", action="store_true", help="대상만 보여 주고 보내지 않음")
+    p.set_defaults(func=_announce)
     sub.add_parser("bot", help="디스코드 봇 실행").set_defaults(func=_bot)
 
     args = parser.parse_args()

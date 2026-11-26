@@ -44,7 +44,7 @@ def test_player_row_and_validation():
     row = player_row(7, 0, p)
     assert row[:6] == (7, 0, 1, 5, 1, True)
     assert row[13] == [200, 300, 0, 0, 0] and row[14] == [200, 300, 0, 0, 0]
-    assert row[15:] == (None, 0, None)   # 시야 정보가 없는 경기
+    assert row[15:18] == (None, 0, None) and row[18:] == (None, None, None, None)   # 추가 정보가 없는 경기
     assert "a" not in row and "p" not in row   # 닉네임은 저장하지 않음
     assert valid_game(_game(), SEASON) and not valid_game(_game()[:3], SEASON)
     bot_game = _game()
@@ -225,10 +225,10 @@ def test_game_review(meta_db):
               deathsPhaseTwo=1, mmrAfter=6190, mmrGainInGame=10, mmrLossEntryCost=-20)
     review = GameReview(meta_db)
     text = review.render(101, players, " B ")   # 대소문자·띄어쓰기 무시
-    assert "경기 #101" in text and "3.0 패치" in text and "순위 #5" in text
+    assert "경기 #101" in text and "3.0 패치" in text and "팀 순위 5등 / 4팀" in text
     assert "다른맨(글러브)의 기본 공격 (2페이즈 1번)" in text
     assert "팀 딜 중 50.0%" in text and "우승 팀(테스트맨)" in text
-    assert "기준: 3.0 패치 RP 5,200~7,200 다른맨" in text and "평균 대비 +0%" in text
+    assert "전체 평균: 3.0 패치 RP 5,200~7,200 다른맨" in text
     assert "첫 무기: 시험 공 → 채택 2위(14.3%" in text and "많이 쓰는 것: 시험 투척기 85.7%" in text
     assert "핵심 증강: 시험 특성 → 채택 1위" in text and "첫 머리" not in text
     assert "RP 6,200(다이아몬드) → 6,190 (-10: 경기 점수 +10, 입장료 -20)" in text
@@ -281,3 +281,93 @@ def test_vision_stats(meta_db):
     assert "테스트맨 시야 점수와 성적" in one and "구간별 비교는 하지 않습니다" in one   # 35개라 분위 비교 안 함
     assert "기록이 없습니다" in vision_stats(stats, tier="골드")
     assert "실험체 이름이 아닙니다" in vision_stats(stats, character="없는맨")
+
+
+
+def test_skill_order_and_extra_columns(meta_db):
+    from erbot.meta.collector import skill_order
+    from erbot.meta.skills import opening, priority, skill_order_stats
+
+    lucia = {str(i + 1): c for i, c in enumerate(
+        [1090400, 1090200, 1090300, 1090200, 1090100, 1090500, 1090200, 3011000, 1090200, 1090100, 1090200])}
+    assert skill_order({"skillOrderInfo": lucia}) == "EQWQPRQDQPQ"
+    assert opening("EQWQPRQDQPQ") == "E→Q→W" and priority("EQWQPRQDQPQ") == "Q > E > W"
+    assert priority("EQW") is None
+
+    def game():
+        g = _game()
+        for p in g:
+            p.update(skillOrderInfo=lucia, playerDeaths=1, monsterKill=40, damageFromPlayer=9000, playTime=1200)
+        return g
+
+    api = FakeApi({gid: game() for gid in range(1, 36)})
+    asyncio.run(MetaCollector(api, meta_db, daily_games=100, pause=0).run(50))
+    row = meta_db.execute("SELECT deaths, monster_kill, damage_taken, skill_order FROM mt_player LIMIT 1").fetchone()
+    assert tuple(row) == (1, 40, 9000, "EQWQPRQDQPQ")
+    refresh_summaries(meta_db, ["3.0"])
+    text = skill_order_stats(MetaStats(meta_db), "테스트맨")
+    assert "[1~3레벨 시작 순서]" in text and "E→Q→W: 100.0% (35판)" in text and "Q > E > W" in text
+    assert "범위" in text
+
+
+def test_wilson_shrink_and_patch_transition(meta_db):
+    from erbot.meta.stats import shrunk, wilson
+
+    lo, hi = wilson(3, 30)
+    assert 0.03 < lo < 0.1 and 0.2 < hi < 0.3 and wilson(0, 0) == (0.0, 1.0)
+    assert shrunk(30, 30, 0.125, k=100) < 1.0   # 30판 100% 승률도 기준값 쪽으로 크게 당겨짐
+    old = FakeApi({gid: _game() for gid in range(1, 40)})
+    report = asyncio.run(MetaCollector(old, meta_db, daily_games=200, pause=0).run(100))
+    refresh_summaries(meta_db, sorted(report.patches))
+    meta_db.execute("INSERT INTO mt_char_summary SELECT '9.9', character, weapon, rp_bucket, games, wins, top3,"
+                    " rank_sum, tk_sum, damage_sum, rp_gain_sum, rp_gain_n FROM mt_char_summary WHERE patch = '3.0'")
+    scope = MetaStats(meta_db).scope(None, None)
+    assert scope.patches == ["3.0"] and "9.9 패치는 아직" in scope.label   # 새 패치가 적으면 직전 패치
+
+
+def test_final_builds_survival_adjusted_and_late_items(meta_db):
+    meta_db.execute("UPDATE gd_item SET grade = 'Legend' WHERE code = 200")
+    meta_db.execute("INSERT INTO gd_item(code, kind, grade, material1, material2) VALUES (401401, 'Material',"
+                    " 'Epic', NULL, NULL) ON CONFLICT DO NOTHING")
+    meta_db.execute("UPDATE gd_item SET material2 = 401401 WHERE code = 200")
+
+    def game():
+        g = _game()
+        for i, p in enumerate(g):
+            p["playTime"] = 1500 if p["gameRank"] == 1 else 900 + i * 10
+            if p["nickname"].startswith("x"):
+                p["equipment"] = {"0": 100, "1": 300}   # 최종 무기가 다른 사람(미보유)
+        return g
+
+    api = FakeApi({gid: game() for gid in range(1, 41)})
+    report = asyncio.run(MetaCollector(api, meta_db, daily_games=100, pause=0).run(60))
+    refresh_summaries(meta_db, sorted(report.patches))
+    stats = MetaStats(meta_db)
+    assert 200 in stats.late_items
+    text = stats.builds("다른맨", kind="final", slot="무기")
+    assert "시험 투척기 [후반 재료 장비]" in text and "생존 보정 승률:" in text and "범위" in text
+
+
+def test_player_style(meta_db):
+    from dataclasses import replace
+
+    from erbot.records.service import PlayerReport, PlayerSummary, summarize
+    from erbot.records.style import analyze_style
+    from tests.test_records import _match
+
+    def game():
+        g = _game()
+        for p in g:   # 기준: 킬 3, TK 8, 데스 1, 딜 20000/20분
+            p.update(playerDeaths=1, monsterKill=40, damageFromPlayer=9000, playTime=1200, viewContribution=20)
+        return g
+
+    api = FakeApi({gid: game() for gid in range(1, 36)})
+    asyncio.run(MetaCollector(api, meta_db, daily_games=100, pause=0).run(50))
+    # 이 플레이어: 다른맨(글러브)으로 킬·딜은 많은데 등수는 나쁨 -> 공격형
+    mine = [replace(_match(8, "다른맨", damage=40000), character_code=2, weapon_code=1, kills=8, team_kills=16,
+                    view_score=10, monster_kill=40, damage_taken=9000, deaths=1) for _ in range(6)]
+    season = PlayerSummary("닉", SEASON, "현재 시즌", 6, 0, 0.0, 0.0, 6.0, 8.0, 40000, mmr=6200)
+    text = analyze_style(meta_db, PlayerReport("닉", season, mine, summarize(mine), summarize(mine)))
+    assert "공격형" in text and "시야 관리가 부족함" in text and "분당 딜" in text and "보완 후보" in text
+    few = analyze_style(meta_db, PlayerReport("닉", season, mine[:2], summarize(mine[:2]), None))
+    assert "판단하기 어렵습니다" in few

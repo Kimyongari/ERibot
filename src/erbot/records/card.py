@@ -1,6 +1,7 @@
 """최근 경기 전적 카드(PNG).
 
-dak.gg 매치 히스토리처럼 한 경기를 한 줄로 보여 줍니다. 게임 그림 없이 글자와 색만 씁니다.
+dak.gg 매치 히스토리처럼 한 경기를 한 줄로 보여 줍니다. 게임 그림은 쓰지 않고(제작사 IP 정책상 허락 필요),
+직접 그린 표시를 씁니다: 실험체 이니셜 배지, 등급 색 장비 칩, 증강 계열 색 칩.
 한글 폰트가 없으면 FontNotFound를 내고, 호출한 쪽이 텍스트로 대신 보여 줍니다.
 """
 
@@ -39,6 +40,11 @@ GRAY = "#5f6368"
 GREEN = "#34d399"
 RED = "#f87171"
 BAR = "#3b82f6"
+GRADE_COLOR = {"Mythic": "#ef4444", "Legend": "#f59e0b", "Epic": "#a855f7", "Rare": "#3b82f6",
+               "Uncommon": "#22c55e", "Common": "#6b7280"}
+GRADE_KO = {"Mythic": "신화", "Legend": "전설", "Epic": "영웅", "Rare": "희귀", "Uncommon": "고급", "Common": "일반"}
+TRAIT_COLOR = {"파괴": "#ef4444", "저항": "#eab308", "지원": "#22c55e", "혼돈": "#a855f7"}
+BADGE_COLORS = ("#2563eb", "#7c3aed", "#db2777", "#ea580c", "#0d9488", "#65a30d", "#0891b2", "#9333ea")
 
 
 class FontNotFound(RuntimeError):
@@ -140,12 +146,20 @@ def _draw_row(d: ImageDraw.ImageDraw, m: MatchRecord, y: int, i: int, max_damage
     d.rectangle((0, y, 6, y + ROW_H - 2), fill=color)
     top, bottom = y + 9, y + 34
 
-    d.text((PAD, y + 15), f"#{m.rank}", font=f["big"], fill=color if color != GRAY else TEXT)
+    d.text((PAD, y + 6), f"#{m.rank}", font=f["big"], fill=color if color != GRAY else TEXT)
+    if m.game_id:   # 경기 번호: '/질문 68159308 피드백해줘'로 한 판 분석에 씀
+        d.text((PAD, y + 38), str(m.game_id), font=f["tiny"], fill=SUB)
     d.text((96, top), m.mode, font=f["mid_b"], fill=TEXT)
     d.text((96, bottom), f"{ago(m.started_at)} · {m.minutes}분", font=f["small"], fill=SUB)
 
-    d.text((230, top), _fit(d, m.character, f["mid_b"], 170), font=f["mid_b"], fill=TEXT)
-    d.text((230, bottom), f"{m.weapon} · Lv.{m.level}", font=f["small"], fill=SUB)
+    # 실험체 이니셜 배지(직접 그린 원): 색은 실험체 코드로 고정
+    badge = BADGE_COLORS[(m.character_code or len(m.character)) % len(BADGE_COLORS)]
+    d.ellipse((230, y + 11, 266, y + 47), fill=badge)
+    initial = m.character[:1]
+    tw = d.textlength(initial, font=f["mid_b"])
+    d.text((248 - tw / 2, y + 18), initial, font=f["mid_b"], fill="#ffffff")
+    d.text((274, top), _fit(d, m.character, f["mid_b"], 128), font=f["mid_b"], fill=TEXT)
+    d.text((274, bottom), f"{m.weapon} · Lv.{m.level}", font=f["small"], fill=SUB)
 
     d.text((410, top), f"{m.team_kills} / {m.kills} / {m.assists}", font=f["mid_b"], fill=TEXT)
     d.text((410, bottom), "TK / K / A", font=f["small"], fill=SUB)
@@ -162,5 +176,21 @@ def _draw_row(d: ImageDraw.ImageDraw, m: MatchRecord, y: int, i: int, max_damage
     else:
         d.text((700, top), "-", font=f["mid_b"], fill=SUB)
 
-    d.text((810, top), _fit(d, m.core_trait or "-", f["mid"], 330), font=f["mid"], fill=TEXT)
-    d.text((810, bottom), _fit(d, " · ".join(m.items) or "-", f["tiny"], 330), font=f["tiny"], fill=SUB)
+    _chip(d, 810, top - 1, m.core_trait or "-", TRAIT_COLOR.get(m.core_trait_group or "", GRAY), f["small"], 330,
+          prefix=m.core_trait_group)
+    x = 810
+    for i, name in enumerate(m.items[:5]):
+        grade = m.item_grades[i] if i < len(m.item_grades) else None
+        x = _chip(d, x, bottom, name, GRADE_COLOR.get(grade or "", GRAY), f["tiny"], 64) + 4
+
+
+def _chip(d: ImageDraw.ImageDraw, x: int, y: int, text: str, color: str, font, width: int,
+          prefix: str | None = None) -> int:
+    """색 테두리 칩. 그린 칩의 오른쪽 끝 x를 돌려줍니다."""
+    label = f"{prefix} · {text}" if prefix else text
+    label = _fit(d, label, font, width - 12)
+    w = int(d.textlength(label, font=font)) + 12
+    h = font.size + 8
+    d.rounded_rectangle((x, y, x + w, y + h), radius=5, outline=color, width=2, fill="#252830")
+    d.text((x + 6, y + 3), label, font=font, fill=TEXT)
+    return x + w

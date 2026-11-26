@@ -97,6 +97,16 @@ def get_vision_stats(character: str | None = None, version: Version = None, min_
 
 
 @mcp.tool()
+def get_skill_order(character: str, weapon: str | None = None, version: Version = None, min_rp: int | None = None,
+                    tier: str | None = None) -> str:
+    """실험체 스킬 찍는 순서 통계: 1~3레벨 시작 순서, 11레벨까지 Q/W/E 투자 우선순위(선마 순서), 가장 흔한 전체 순서와
+    각각의 승률(범위)·평균 등수. '크레이버 스킬 찍는 순서', '루치아 선마 뭐야?'에 씁니다. weapon으로 무기군을 좁힘."""
+    from erbot.meta.skills import skill_order_stats
+
+    return _guard(skill_order_stats, _stats(), character, version, min_rp, tier, weapon)
+
+
+@mcp.tool()
 def list_characters() -> str:
     """지금 게임의 실험체 전체 이름 목록. 질문에 나온 이름이 실험체인지 플레이어 닉네임인지 헷갈릴 때 먼저 봅니다.
     이름 전체가 목록에 없으면(예: '페이블', '코렐라인 좋아') 닉네임으로 보고 records__ 도구로 찾습니다."""

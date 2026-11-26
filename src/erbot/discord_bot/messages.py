@@ -69,5 +69,7 @@ def report_embed(report: PlayerReport, *, with_card: bool) -> discord.Embed:
             embed.description = f"{embed.description}\n\n{lines}"[:4000]
     else:
         embed.add_field(name="최근 경기", value="최근 90일 경기 기록이 없어요", inline=False)
-    embed.set_footer(text="데이터: Eternal Return Open API · 최근 90일")
+    embed.set_footer(text="순위 아래 숫자는 경기 번호예요."
+                          " /질문 '경기번호 닉네임 피드백해줘'로 한 판 분석을 받을 수 있어요."
+                          " · 데이터: Eternal Return Open API · 최근 90일")
     return embed
