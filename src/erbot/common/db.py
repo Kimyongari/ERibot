@@ -5,8 +5,9 @@
 - gd_: 게임 데이터(ER Open API의 데이터 테이블과 한국어 이름)
 - pn_: 패치노트(글, 엔티티, 변경 줄, 개발자 코멘트)
 - mt_: 메타 통계(랭크 경기 표본과 요약표). 닉네임은 저장하지 않습니다
-  일반 게임 표본은 같은 mt_ 테이블을 `erbot_normal` 스키마에 따로 둡니다(connect_normal). 그 연결은
-  search_path가 `erbot_normal, erbot_data`라서 mt_는 일반 게임 것을, gd_·pn_은 공용 것을 읽습니다.
+  일반 게임·코발트 프로토콜 표본은 같은 mt_ 테이블을 `erbot_normal`·`erbot_cobalt` 스키마에 따로 둡니다
+  (connect_normal). 그 연결은 search_path가 `erbot_normal, erbot_data`라서 mt_는 그 모드 것을,
+  gd_·pn_은 공용 것을 읽습니다.
   그래서 통계 코드는 그대로 쓰고 랭크 통계에는 일반 게임이 섞이지 않습니다.
 
 이 데이터베이스는 기본 search_path의 맨 앞이 ag_catalog라서(docker/graphdb/init.sql), 스키마를 정하지 않고
@@ -21,6 +22,7 @@ from psycopg import sql
 
 SCHEMA = "erbot_data"
 NORMAL_SCHEMA = "erbot_normal"   # 일반 게임 표본(mt_ 테이블만)
+COBALT_SCHEMA = "erbot_cobalt"   # 코발트 프로토콜 표본(mt_ 테이블만)
 _SCHEMA_LOCK = 20261124   # 여러 프로세스가 동시에 테이블을 만들지 않도록 잡는 advisory lock 번호
 
 # 외래 키는 커밋할 때 검사합니다(DEFERRABLE INITIALLY DEFERRED). ON DELETE CASCADE는 그대로 바로 동작합니다.

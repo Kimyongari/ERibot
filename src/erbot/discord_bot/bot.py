@@ -6,7 +6,6 @@
 - 한 시간마다 메타 통계용 랭크 경기를 조금씩 모읍니다(하루 한도까지, API 한도에 걸리면 쉬었다 이어 감).
 """
 
-import asyncio
 import logging
 import re
 import time
@@ -35,9 +34,7 @@ class ErBot(commands.Bot):
         self.memory = ConversationMemory()
         self.usage = UsageLog(app.conn)
         self._last_question: dict[int, float] = {}
-        self._meta_frontier = None   # 메타 수집 출발점(실행 사이에 이어 씀, 메모리에만)
-        self._normal_frontier = None
-        self._normal_db = None       # 일반 게임 표본 스키마 연결
+        self._meta_runner = None     # 메타 수집 순환(모드별 출발점·DB 연결을 실행 사이에 이어 씀, 메모리에만)
 
     async def setup_hook(self) -> None:
         register_commands(self)
@@ -60,38 +57,22 @@ class ErBot(commands.Bot):
         if pruned := self.usage.prune():
             log.info("오래된 사용 기록 %d건 정리", pruned)
 
-    @tasks.loop(hours=1)
+    @tasks.loop(minutes=1)
     async def meta_collect(self) -> None:
-        from erbot.meta.collector import Frontier
-        from erbot.meta.service import collect_once
+        """랭크·일반·코발트를 번갈아 한 묶음씩(meta/runner.py). 한도를 채운 모드는 건너뜀."""
+        from erbot.meta.collector import COBALT, NORMAL, RANKED
+        from erbot.meta.runner import MetaRunner
 
         s = self.app.settings
-        if self._meta_frontier is None:
-            self._meta_frontier = Frontier()
+        if self._meta_runner is None:
+            self._meta_runner = MetaRunner(
+                self.app.api, self.app.conn, s.graph_db_url, keep_patches=s.meta_keep_patches,
+                daily={RANKED: s.meta_daily_games, NORMAL: s.meta_normal_daily_games,
+                       COBALT: s.meta_cobalt_daily_games})
         try:
-            await collect_once(self.app.api, self.app.conn, max_games=max(50, s.meta_daily_games // 16),
-                               daily_games=s.meta_daily_games, keep_patches=s.meta_keep_patches,
-                               frontier=self._meta_frontier)
+            await self._meta_runner.step()
         except Exception:
             log.exception("메타 수집 실패")
-        if s.meta_normal_daily_games > 0:   # 랭크 다음에 일반 게임(별도 스키마, 별도 하루 한도)
-            await self._collect_normal()
-
-    async def _collect_normal(self) -> None:
-        from erbot.common.db import connect_normal
-        from erbot.meta.collector import NORMAL, Frontier
-        from erbot.meta.service import collect_once
-
-        s = self.app.settings
-        try:
-            if self._normal_db is None:
-                self._normal_db = await asyncio.to_thread(connect_normal, s.graph_db_url)
-                self._normal_frontier = Frontier()
-            await collect_once(self.app.api, self._normal_db, max_games=max(20, s.meta_normal_daily_games // 16),
-                               daily_games=s.meta_normal_daily_games, keep_patches=s.meta_keep_patches,
-                               frontier=self._normal_frontier, mode=NORMAL)
-        except Exception:
-            log.exception("일반 게임 수집 실패")
 
     @meta_collect.before_loop
     async def _wait_before_collect(self) -> None:

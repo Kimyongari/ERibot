@@ -1,6 +1,7 @@
 """랭크(와 일반) 경기 수집기.
 
-mode=NORMAL이면 일반 스쿼드 경기를 모읍니다. 일반 경기는 seasonId가 0이라 시즌 대신 '이번 시즌 시작 이후'로 거르고,
+mode=NORMAL이면 일반 스쿼드, COBALT면 코발트 프로토콜(4인 2팀) 경기를 모읍니다.
+둘 다 seasonId가 0이라 시즌 대신 '이번 시즌 시작 이후'로 거르고,
 저장은 일반 게임 전용 스키마 연결(connect_normal)로 해서 랭크 표본과 섞이지 않습니다.
 티어 경계는 랭크 수집만 갱신합니다.
 
@@ -37,9 +38,10 @@ from erbot.meta.tiers import save_cutoffs
 
 log = logging.getLogger(__name__)
 KST = timezone(timedelta(hours=9))
-NORMAL, RANKED, SQUAD = 2, 3, 3
+NORMAL, RANKED, COBALT, SQUAD = 2, 3, 6, 3
+TEAM_MODE = {NORMAL: SQUAD, RANKED: SQUAD, COBALT: 4}   # 코발트 프로토콜은 4인 2팀(matchingTeamMode 4)
 COLLECT_LOCK = 20261125    # 모드마다 + mode
-MODE_KO = {NORMAL: "일반", RANKED: "랭크"}
+MODE_KO = {NORMAL: "일반", RANKED: "랭크", COBALT: "코발트"}
 PATCH_HOUR_KST = 12        # 패치 당일 정오(점검 종료 무렵)부터 새 패치로 봅니다
 EXPAND_PER_GAME = 3        # 경기 하나에서 다음 출발점으로 쓸 참가자 수
 BACKOFF_FIRST = 300        # API 한도에 걸리면 처음 쉬는 시간(초)
@@ -161,7 +163,7 @@ def valid_game(players: list[dict], season_id: int, mode: int = RANKED, season_s
     if len(players) < 6:
         return False
     first = players[0]
-    return (first.get("matchingMode") == mode and first.get("matchingTeamMode") == SQUAD
+    return (first.get("matchingMode") == mode and first.get("matchingTeamMode") == TEAM_MODE.get(mode, SQUAD)
             and in_season(first, mode, season_id, season_start) and not any(p.get("botAdded") for p in players))
 
 
@@ -274,6 +276,9 @@ class MetaCollector:
 
     async def run(self, max_games: int) -> CollectReport:
         report = CollectReport(mode=MODE_KO.get(self.mode, str(self.mode)))
+        if self.daily_games - self.collected_today() <= 0:   # 한도를 채웠으면 실행 기록도 남기지 않음
+            report.status, report.message = "budget", f"오늘 수집량 {self.daily_games}경기를 채움"
+            return report
         lock = self.db.execute("SELECT pg_try_advisory_lock(%s)", (COLLECT_LOCK + self.mode,)).fetchone()[0]
         if not lock:
             report.status, report.message = "skipped", "다른 수집기가 돌고 있음"
@@ -347,7 +352,8 @@ class MetaCollector:
                 except ErApiNotFound:
                     continue   # 그사이 닉네임이 바뀜
                 ids = [g["gameId"] for g in games if g.get("matchingMode") == self.mode
-                       and g.get("matchingTeamMode") == SQUAD and in_season(g, self.mode, season_id, season_start)]
+                       and g.get("matchingTeamMode") == TEAM_MODE.get(self.mode, SQUAD)
+                       and in_season(g, self.mode, season_id, season_start)]
                 known = self._known(ids)
                 queue.extend(i for i in ids if i not in known)
                 continue

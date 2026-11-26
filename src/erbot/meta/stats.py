@@ -43,8 +43,9 @@ def pct(x: float) -> str:
 def basis(scope) -> str:
     """어떤 게임 기준인지. 예: '랭크 게임(모든 점수대)', '랭크 게임(점수 기준: 다이아몬드 이상)',
     '일반 게임(점수 구분 없음)'."""
-    if getattr(scope, "mode", "랭크") != "랭크":
-        return f"{scope.mode} 게임(점수 구분 없음)"
+    mode = getattr(scope, "mode", "랭크")
+    if mode != "랭크":
+        return f"{'코발트 프로토콜' if mode == '코발트' else mode + ' 게임'}(점수 구분 없음)"
     return "랭크 게임(모든 점수대)" if scope.rp_label == "전체 RP" else f"랭크 게임(점수 기준: {scope.rp_label})"
 
 
@@ -66,13 +67,14 @@ def wilson(wins: int, n: int, z: float = 1.96) -> tuple[float, float]:
     return max(0.0, center - half), min(1.0, center + half)
 
 
-def verdict(wins: int, n: int) -> str:
+def verdict(wins: int, n: int, base: float = BASE_WIN) -> str:
     lo, hi = wilson(wins, n)
-    if lo > BASE_WIN:
-        return f"승률이 기준값(12.5%)보다 뚜렷이 높음(범위 {pct(lo)}~{pct(hi)})"
-    if hi < BASE_WIN:
-        return f"승률이 기준값(12.5%)보다 뚜렷이 낮음(범위 {pct(lo)}~{pct(hi)})"
-    return f"승률 범위({pct(lo)}~{pct(hi)})가 기준값 12.5%를 포함해 평균과 뚜렷이 다르다고 보기 어려움"
+    b = pct(base).replace(".0%", "%")
+    if lo > base:
+        return f"승률이 기준값({b})보다 뚜렷이 높음(범위 {pct(lo)}~{pct(hi)})"
+    if hi < base:
+        return f"승률이 기준값({b})보다 뚜렷이 낮음(범위 {pct(lo)}~{pct(hi)})"
+    return f"승률 범위({pct(lo)}~{pct(hi)})가 기준값 {b}를 포함해 평균과 뚜렷이 다르다고 보기 어려움"
 
 
 def shrunk(value_sum: float, n: int, prior: float, k: int = 100) -> float:
@@ -139,7 +141,11 @@ class MetaStats:
         self.db = db
         self.gd = GameData(db)
         self.mode = mode
-        self.mode_label = f"{mode} 스쿼드"
+        self.cobalt = mode == "코발트"
+        self.mode_label = "코발트 프로토콜(4인 2팀)" if self.cobalt else f"{mode} 스쿼드"
+        # 아무 정보 없이 고를 때 기준값: 스쿼드는 보통 8팀, 코발트는 2팀(TOP3·등수는 의미 없음)
+        self.base_win, self.base_top3, self.base_rank = (0.5, 1.0, 1.5) if self.cobalt else (
+            BASE_WIN, BASE_TOP3, BASE_RANK)
 
     # --- 범위 -------------------------------------------------------------
     def patches(self) -> list[str]:
@@ -221,6 +227,13 @@ class MetaStats:
                                 (scope.patches,)).fetchone()[0]
         return round(total / DEFAULT_PLAYERS), float(DEFAULT_PLAYERS)
 
+    @property
+    def base_note(self) -> str:
+        if self.cobalt:
+            return ("기준값(4인 2팀, 아무 정보 없이 고를 때): 승률 50%."
+                    " 코발트는 이기거나 지거나라 TOP3·평균 등수는 보지 않습니다")
+        return "기준값(8팀 기준, 아무 정보 없이 고를 때): 승률 12.5%, TOP3 37.5%, 평균 4.5등"
+
     def games_for(self, name: str, version: str | None = None, min_rp: int | None = None,
                   tier: str | None = None) -> int | None:
         """그 범위에서 실험체 판수. 이름·범위가 틀리면 None."""
@@ -264,7 +277,7 @@ class MetaStats:
     def footer(self, scope: Scope) -> str:
         games, _ = self._games_in(scope)
         return (f"📊 표본: {scope.label} {self.mode_label} {games:,}경기(에리봇이 모은 표본), {scope.rp_label}. "
-                f"기준값(8팀 기준, 아무 정보 없이 고를 때): 승률 12.5%, TOP3 37.5%, 평균 4.5등\n"
+                f"{self.base_note}\n"
                 f"{patch_mark(scope)}")
 
     # --- 이름 -------------------------------------------------------------
@@ -328,7 +341,7 @@ class MetaStats:
         games, players = self._games_in(scope)
         out = [f"{cname} 성적 ({scope.label}, {scope.rp_label})",
                f"- 전체: {total.line()}",
-               f"- 판정: {verdict(total.wins, total.games)}",
+               f"- 판정: {verdict(total.wins, total.games, self.base_win)}",
                f"- 픽률: 전체 선택 중 {pct(total.games / picks_total)},"
                f" 경기당 등장 약 {pct(total.games / max(games, 1))}"]
         # 실험체 순위(승률·픽, 표본 MIN_GAMES판 이상)
@@ -502,12 +515,12 @@ class MetaStats:
             groups.setdefault(key, Totals()).add(r)
         # 표본이 적은 조합이 운으로 위에 오르지 않게, 기준값 쪽으로 당긴 값으로 정렬합니다(표시는 실제 값)
         keyfn = {
-            "win": lambda t: -shrunk(t.wins, t.games, BASE_WIN),
-            "top3": lambda t: -shrunk(t.top3, t.games, BASE_TOP3),
-            "rank": lambda t: shrunk(t.rank_sum, t.games, BASE_RANK),
+            "win": lambda t: -shrunk(t.wins, t.games, self.base_win),
+            "top3": lambda t: -shrunk(t.top3, t.games, self.base_top3),
+            "rank": lambda t: shrunk(t.rank_sum, t.games, self.base_rank),
             "pick": lambda t: -t.games,
             "rp": lambda t: -shrunk(t.rp_gain_sum, t.rp_gain_n, 0.0),
-        }.get(sort, lambda t: -shrunk(t.wins, t.games, BASE_WIN))
+        }.get(sort, lambda t: -shrunk(t.wins, t.games, self.base_win))
         eligible = [(k, t) for k, t in groups.items() if t.games >= min_games]
         eligible.sort(key=lambda kv: keyfn(kv[1]))
         sort_ko = {"win": "승률", "top3": "TOP3", "rank": "평균 순위", "pick": "픽",

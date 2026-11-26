@@ -29,10 +29,11 @@ class Settings:
     data_dir: Path                  # DB가 아닌 파일만 둡니다(ER API 요청 간격 기록)
     graph_db_url: str | None = None  # PostgreSQL 주소. 관계형 데이터(common/db.py)와 지식그래프가 함께 씁니다
     embedding_model: str = DEFAULT_EMBEDDING_MODEL
-    meta_collect: bool = True         # 봇이 메타 통계용 랭크 경기를 모을지
-    meta_daily_games: int = 3000      # 하루(한국 시간) 최대 수집 경기 수
-    meta_keep_patches: int = 2        # 경기 단위로 남길 최근 패치 수. 그 이전은 요약표만
-    meta_normal_daily_games: int = 1000   # 일반 게임 하루 최대 수집 경기 수(0이면 안 모음)
+    meta_collect: bool = True         # 봇이 메타 통계용 경기를 모을지
+    meta_daily_games: int = 5000      # 랭크 하루(한국 시간) 최대 수집 경기 수
+    meta_keep_patches: int = 3        # 경기 단위로 남길 최근 패치 수. 그 이전은 요약표만
+    meta_normal_daily_games: int = 5000   # 일반 게임 하루 최대(0이면 안 모음)
+    meta_cobalt_daily_games: int = 5000   # 코발트 프로토콜 하루 최대(0이면 안 모음)
 
     @property
     def rate_limit_file(self) -> Path:
@@ -74,9 +75,10 @@ def get_settings() -> Settings:
         graph_db_url=_graph_db_url(),
         embedding_model=_env("EMBEDDING_MODEL") or DEFAULT_EMBEDDING_MODEL,
         meta_collect=(_env("META_COLLECT") or "1").lower() not in ("0", "false", "off", "no"),
-        meta_daily_games=int(_env("META_DAILY_GAMES") or 3000),
-        meta_keep_patches=int(_env("META_KEEP_PATCHES") or 2),
-        meta_normal_daily_games=int(_env("META_NORMAL_DAILY_GAMES") or 1000),
+        meta_daily_games=int(_env("META_DAILY_GAMES") or 5000),
+        meta_keep_patches=int(_env("META_KEEP_PATCHES") or 3),
+        meta_normal_daily_games=int(_env("META_NORMAL_DAILY_GAMES") or 5000),
+        meta_cobalt_daily_games=int(_env("META_COBALT_DAILY_GAMES") or 5000),
     )
 
 

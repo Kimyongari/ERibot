@@ -69,13 +69,15 @@ async def _collect(args: argparse.Namespace) -> None:
         if app.api is None:
             raise SystemExit("ER_API_KEY가 필요합니다.")
         s = app.settings
-        if args.mode == "normal":
-            from erbot.common.db import connect_normal
-            from erbot.meta.collector import NORMAL
+        if args.mode in ("normal", "cobalt"):
+            from erbot.common.db import COBALT_SCHEMA, NORMAL_SCHEMA, connect_normal
+            from erbot.meta.collector import COBALT, NORMAL
 
-            report = await collect_once(app.api, connect_normal(s.graph_db_url), max_games=args.games,
-                                        daily_games=s.meta_normal_daily_games, keep_patches=s.meta_keep_patches,
-                                        mode=NORMAL)
+            normal = args.mode == "normal"
+            db = connect_normal(s.graph_db_url, schema=NORMAL_SCHEMA if normal else COBALT_SCHEMA)
+            report = await collect_once(app.api, db, max_games=args.games,
+                                        daily_games=s.meta_normal_daily_games if normal else s.meta_cobalt_daily_games,
+                                        keep_patches=s.meta_keep_patches, mode=NORMAL if normal else COBALT)
         else:
             report = await collect_once(app.api, app.conn, max_games=args.games, daily_games=s.meta_daily_games,
                                         keep_patches=s.meta_keep_patches)
@@ -203,7 +205,8 @@ def main() -> None:
 
     p = sub.add_parser("collect", help="메타 통계용 경기 수집(하루 한도 안에서)")
     p.add_argument("--games", type=int, default=3000, help="이번에 모을 최대 경기 수")
-    p.add_argument("--mode", choices=("ranked", "normal"), default="ranked", help="랭크(기본) 또는 일반 게임")
+    p.add_argument("--mode", choices=("ranked", "normal", "cobalt"), default="ranked",
+                   help="랭크(기본), 일반 게임, 코발트 프로토콜")
     p.set_defaults(func=_collect)
     sub.add_parser("meta-status", help="메타 수집 현황(경기 수, 용량, 최근 실행·API 한도 대기)").set_defaults(
         func=_meta_status)

@@ -459,3 +459,55 @@ def test_new_character_only_in_latest_patch_is_found(meta_db, normal_db, monkeyp
     assert stats.games_for("다른맨") == 0 and stats.pick_version("다른맨", None) == "3.0"
     out = server.get_character_stats("다른맨")
     assert out.startswith("랭크 게임 기록이 0판이라 일반 게임 기준") and "3.0 패치 통계" in out
+
+
+class MixedApi(FakeApi):
+    """랭크·일반 경기를 섞어서 돌려줌(경기마다 첫 참가자의 모드로)."""
+
+    async def user_games(self, uid, cursor=None):
+        await self._maybe_fail()
+        return [{"gameId": gid, "matchingMode": g[0]["matchingMode"], "matchingTeamMode": g[0]["matchingTeamMode"],
+                 "seasonId": g[0]["seasonId"], "startDtm": g[0]["startDtm"]} for gid, g in self.games.items()], None
+
+
+def test_runner_rotates_modes_and_refreshes_hourly(meta_db, normal_db):
+    from erbot.meta.collector import NORMAL, RANKED
+    from erbot.meta.runner import MetaRunner
+
+    now = [0.0]
+    api = MixedApi({101: _game(), 201: _normal_game()})
+    runner = MetaRunner(api, meta_db, "unused", daily={RANKED: 3, NORMAL: 3}, keep_patches=3, batch=1,
+                        refresh_seconds=3600, connect=lambda url, schema: normal_db, clock=lambda: now[0], pause=0)
+    first = asyncio.run(runner.step())
+    assert [r.games for r in first] == [1, 1] and [r.mode for r in first] == ["랭크", "일반"]
+    count = "SELECT count(*) FROM mt_char_summary"
+    assert meta_db.execute(count).fetchone()[0] and normal_db.execute(count).fetchone()[0]   # 처음엔 바로 요약
+
+    api.games.update({102: _game(), 202: _normal_game()})
+    meta_db.execute("DELETE FROM mt_char_summary")
+    now[0] = 60
+    asyncio.run(runner.step())
+    assert meta_db.execute(count).fetchone()[0] == 0            # 1시간이 안 지나 요약은 미룸
+    assert runner.states[0].pending
+    now[0] = 3700
+    api.games.update({103: _game()})
+    asyncio.run(runner.step())
+    assert meta_db.execute(count).fetchone()[0] and not runner.states[0].pending
+
+    logs = meta_db.execute("SELECT count(*) FROM mt_collect_log").fetchone()[0]
+    done = asyncio.run(MetaCollector(api, meta_db, daily_games=3, pause=0).run(5))   # 오늘 한도(3판)를 채움
+    assert done.status == "budget"
+    assert meta_db.execute("SELECT count(*) FROM mt_collect_log").fetchone()[0] == logs   # 한도면 기록도 안 남김
+
+
+def test_cobalt_stats_use_two_team_base(normal_db):
+    from erbot.meta.stats import basis, verdict
+
+    stats = MetaStats(normal_db, "코발트")
+    assert stats.base_win == 0.5 and "승률 50%" in stats.base_note and "4인 2팀" in stats.mode_label
+    assert "기준값 50%" in verdict(52, 100, 0.5) and "뚜렷이 높음" in verdict(80, 100, 0.5)
+
+    class S:
+        mode, rp_label = "코발트", "RP 구분 없음"
+
+    assert basis(S) == "코발트 프로토콜(점수 구분 없음)"

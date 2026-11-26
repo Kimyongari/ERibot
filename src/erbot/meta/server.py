@@ -10,7 +10,7 @@ from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 
-from erbot.common.db import Database, DatabaseUnavailable, connect, connect_normal
+from erbot.common.db import COBALT_SCHEMA, Database, DatabaseUnavailable, connect, connect_normal
 from erbot.config import get_settings
 from erbot.meta.stats import MetaStats
 
@@ -20,14 +20,14 @@ mcp = MCPServer(
         "이터널 리턴 랭크 스쿼드 경기 표본으로 만든 전체 통계(실험체 승률·픽률·평균 순위, 첫템·최종 장비·증강 채택률,"
         " 실험체 순위)를 조회합니다. 결과 끝의 표본 크기와 기간을 답에 꼭 밝히세요."
         " 티어(tier)나 최소 RP(min_rp)로 구간을 좁힐 수 있습니다. 티어 경계·컷 점수는 get_tier_cutoffs."
-        " mode='일반'이면 일반 게임 표본(RP·티어 구분 없음)으로 봅니다."
+        " mode='일반'·'코발트'면 일반 게임·코발트 프로토콜 표본(RP·티어 구분 없음)으로 봅니다."
     ),
 )
 Version = str | None
-Mode = Literal["랭크", "일반"]
-MODE_DOC = ("mode: '랭크'(기본) 또는 '일반'(일반 게임 표본, 티어·RP로 나눌 수 없음). 사용자가 일반 게임을 물을 때만"
-            " '일반'으로 봅니다. 실험체 성적·빌드·스킬 순서는 랭크에 그 실험체가 0판이면"
-            " 알아서 일반 게임으로 보여 줍니다.")
+Mode = Literal["랭크", "일반", "코발트"]
+MODE_DOC = ("mode: '랭크'(기본), '일반'(일반 게임), '코발트'(코발트 프로토콜 4인 2팀, 기준 승률 50%)."
+            " 일반·코발트는 티어·RP로 나눌 수 없습니다. 사용자가 그 모드를 물을 때만 씁니다."
+            " 실험체 성적·빌드·스킬 순서는 랭크에 그 실험체가 0판이면 알아서 일반 게임으로 보여 줍니다.")
 
 
 @cache
@@ -40,8 +40,17 @@ def _normal_db() -> Database:
     return connect_normal(get_settings().graph_db_url)
 
 
+@cache
+def _cobalt_db() -> Database:
+    return connect_normal(get_settings().graph_db_url, schema=COBALT_SCHEMA)
+
+
 def _stats(mode: str = "랭크") -> MetaStats:
-    return MetaStats(_normal_db(), "일반") if mode == "일반" else MetaStats(_db())
+    if mode == "일반":
+        return MetaStats(_normal_db(), "일반")
+    if mode == "코발트":
+        return MetaStats(_cobalt_db(), "코발트")
+    return MetaStats(_db())
 
 
 def _guard(fn, *args, **kwargs) -> str:
@@ -57,9 +66,9 @@ FALLBACK_NOTE = ("랭크 게임 기록이 0판이라 일반 게임 기준으로 
 
 def _ranked_or_normal(mode: str, name: str, version, min_rp, tier, run) -> str:
     """기본은 랭크. 랭크에 그 실험체가 0판이면 일반 게임으로 바꿔 보여 줌. run(stats, version, min_rp, tier) -> str."""
-    if mode == "일반":
-        normal = _stats("일반")
-        return run(normal, normal.pick_version(name, version), min_rp, tier)
+    if mode != "랭크":
+        stats = _stats(mode)
+        return run(stats, stats.pick_version(name, version), min_rp, tier)
     ranked = _stats("랭크")
     ranked_version = ranked.pick_version(name, version)
     scope = ranked.scope(ranked_version, min_rp, tier)
