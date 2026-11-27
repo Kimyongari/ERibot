@@ -61,7 +61,9 @@ def _guard(fn, *args, **kwargs) -> str:
 
 
 FALLBACK_NOTE = ("랭크 게임 기록이 0판이라 일반 게임 기준으로 보여 줍니다{extra}."
-                 " 답의 첫 문장에서 랭크 기록이 없어 일반 게임 기준이라고 밝히세요.\n")
+                 " 답의 첫 문장에서 랭크 기록이 없어 일반 게임 기준이라고 밝히세요."
+                 " 지금은 랭크로 다시 물어도 볼 수 있는 기록이 없으니 '랭크로 물어봐 달라'고 안내하지 말고,"
+                 " 필요하면 '랭크 경기가 쌓이면 랭크 기준으로 볼 수 있다'고만 하세요.\n")
 
 
 def _ranked_or_normal(mode: str, name: str, version, min_rp, tier, run) -> str:
