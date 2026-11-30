@@ -55,3 +55,12 @@ def test_bot_ask_records_usage(conn):
     rows = conn.execute("SELECT status, tools, prompt_tokens, cached_tokens FROM bot_usage ORDER BY id").fetchall()
     assert [r[0] for r in rows] == ["ok", "cooldown"]
     assert rows[0][1] == ["records__get_player_summary"] and rows[0][2] == 50 and rows[0][3] == 40
+
+
+def test_announcement_gets_version_tag():
+    from erbot import __version__
+    from erbot.discord_bot.announce import with_version
+
+    text = with_version("📢 에리봇 업데이트 소식이에요!\n- 내용")
+    assert text.splitlines()[0] == f"📢 에리봇 업데이트 소식이에요! (에리봇 v{__version__})"
+    assert with_version(text) == text                       # 이미 있으면 다시 붙이지 않음

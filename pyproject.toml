@@ -1,6 +1,6 @@
 [project]
 name = "erbot"
-version = "1.0.0"
+version = "0.3"
 description = "이터널 리턴 패치노트·전적 디스코드 봇 (기능별 MCP 도구 + LLM 에이전트)"
 readme = "README.md"
 requires-python = ">=3.12"

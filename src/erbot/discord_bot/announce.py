@@ -22,6 +22,17 @@ def busiest_channels(db: Database, days: int = 7, min_uses: int = 5) -> list[tup
     return [(r[0], r[1], r[2]) for r in rows]
 
 
+def with_version(text: str) -> str:
+    """공지에 버전 표기: 첫 줄 끝에 '(에리봇 v0.3)'. 이미 그 버전이 적혀 있으면 그대로."""
+    from erbot import __version__
+
+    tag = f"v{__version__}"
+    if tag in text:
+        return text
+    first, _, rest = text.partition("\n")
+    return f"{first} (에리봇 {tag})" + (f"\n{rest}" if rest else "")
+
+
 async def send(token: str, channel_ids: list[int], text: str) -> list[str]:
     http = discord.http.HTTPClient(asyncio.get_running_loop())
     results = []

@@ -14,6 +14,7 @@ from collections.abc import Hashable
 import discord
 from discord.ext import commands, tasks
 
+from erbot import __version__
 from erbot.app import App
 from erbot.discord_bot.commands import register_commands
 from erbot.discord_bot.memory import ConversationMemory
@@ -46,7 +47,7 @@ class ErBot(commands.Bot):
 
     async def on_ready(self) -> None:
         log.info("로그인: %s (서버 %d곳)", self.user, len(self.guilds))
-        await self.change_presence(activity=discord.Game(name="/대화 · /전적"))
+        await self.change_presence(activity=discord.Game(name=f"/대화 · /전적 | v{__version__}"))
 
     @tasks.loop(hours=6)
     async def periodic_sync(self) -> None:

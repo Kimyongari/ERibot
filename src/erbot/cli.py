@@ -128,7 +128,7 @@ async def _meta_backfill(args: argparse.Namespace) -> None:
 
 async def _announce(args: argparse.Namespace) -> None:
     from erbot.config import get_settings
-    from erbot.discord_bot.announce import busiest_channels, send
+    from erbot.discord_bot.announce import busiest_channels, send, with_version
 
     async with open_app(with_agent=False) as app:
         targets = [(c, "(지정)", 0) for c in args.channel] or busiest_channels(app.conn, args.days, args.min_uses)
@@ -137,7 +137,8 @@ async def _announce(args: argparse.Namespace) -> None:
     if args.dry_run or not targets:
         print("보내지 않음(--dry-run)" if targets else "보낼 채널이 없음")
         return
-    for line in await send(require(get_settings().discord_token, "DISCORD_TOKEN"), [t[0] for t in targets], args.text):
+    text = args.text if args.no_version else with_version(args.text)
+    for line in await send(require(get_settings().discord_token, "DISCORD_TOKEN"), [t[0] for t in targets], text):
         print(line)
 
 
@@ -227,6 +228,7 @@ def main() -> None:
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--min-uses", type=int, default=5, help="이보다 적게 쓴 서버는 뺌")
     p.add_argument("--dry-run", action="store_true", help="대상만 보여 주고 보내지 않음")
+    p.add_argument("--no-version", action="store_true", help="공지 첫 줄에 버전(에리봇 vX.Y)을 붙이지 않음")
     p.set_defaults(func=_announce)
     sub.add_parser("icons-index", help="팬키트 이미지와 게임 코드 짝 다시 맞추기(자산 폴더의 index.json)").set_defaults(
         func=_icons_index)
