@@ -132,17 +132,19 @@ def get_character_builds(name: str, kind: Literal["first", "final", "trait"] = "
 @_doc
 def get_meta_ranking(sort: Literal["win", "pick", "top3", "rank", "rp"] = "win", weapon: str | None = None,
                      version: Version = None, min_rp: int | None = None, by_weapon: bool = True,
-                     min_games: int = 30, limit: int = 15, tier: str | None = None, mode: Mode = "랭크") -> str:
+                     min_games: int = 30, limit: int = 15, tier: str | None = None, mode: Mode = "랭크",
+                     order: Literal["high", "low"] = "high") -> str:
     """실험체(기본: 실험체+무기군 조합) 순위. sort: win(승률), pick(픽), top3, rank(평균 순위), rp(평균 RP 변화).
     '요즘 승률 높은 실험체?', '투척 중에 뭐가 좋아?'(weapon='투척'), '고RP 메타'(min_rp=6000),
     닉네임 없이 '요즘 많이 하는 실험체'(sort='pick', by_weapon=False),
     '미스릴 이상 메타'(tier='미스릴 이상')에 씁니다.
+    order='low'면 아래에서부터: '안 좋은 실험체', '쓰레기 실험체', '승률 낮은 실험체'(sort='win', order='low').
     tier: 티어 구간. 아이언/브론즈/실버/골드/플래티넘/다이아몬드/메테오라이트/미스릴/데미갓/이터니티
     ('다이아'·'플레'·'메테오' 같은 줄임말도 됨). 그 티어만이면 '다이아몬드',
     그 위 전부면 '다이아몬드 이상', 그 아래 전부면 '골드 이하'. 경기 직전 RP로 나눕니다.
     tier·min_rp를 비우면 다이아몬드 이상(dak.gg 기본값과 같음), 모든 점수대를 원하면 tier='전체'."""
     return _guard(lambda: _stats(mode).ranking(sort, weapon, version, min_rp, by_weapon, max(5, min_games),
-                                               max(3, min(limit, 30)), tier))
+                                               max(3, min(limit, 30)), tier, order))
 
 
 @mcp.tool()

@@ -539,3 +539,13 @@ def test_style_labels_follow_rank_and_mode():
     cobalt = {"승률": Metric("승률", 0.7, 0.5, True), "킬": Metric("킬", 6, 4, True),
               "TK(팀 킬 관여)": Metric("TK(팀 킬 관여)", 14, 10, True), "분당 딜": Metric("분당 딜", 1200, 900, True)}
     assert _styles(cobalt, "코발트")[0] == "캐리형: 교전 지표와 승률 모두 기준보다 좋음"
+
+
+def test_ranking_low_order_and_sort_value(meta_db):
+    _load(meta_db, {101: "2025-03-02T15:00:00.000+0900", 102: "2025-03-02T16:00:00.000+0900"})
+    stats = MetaStats(meta_db)
+    high = stats.ranking("win", min_games=1, tier="전체")
+    low = stats.ranking("win", min_games=1, tier="전체", order="low")
+    first = lambda text: next(line for line in text.splitlines() if line.startswith("1. "))  # noqa: E731
+    assert "보정 승률" in high and "하위(낮은 쪽부터)" in low
+    assert first(high).split(":")[0] != first(low).split(":")[0]
