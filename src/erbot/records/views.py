@@ -156,8 +156,8 @@ def render_mode_report(report: PlayerReport, wanted: int = 20) -> str:
         lines.append(f"요약: {recent_line(r)}{gain}  (순위는 3인 1팀의 팀 순위)")
         lines.append(f"순위 흐름(최신순): {' '.join(map(str, r.ranks))}")
     lines.append("많이 한 실험체: " + ", ".join(
-        f"{c.name} {c.games}판 {c.wins}승" + ("" if mode == "코발트" else f" 평균 #{c.avg_rank:.1f}")
-        for c in r.characters[:3]))
+        f"{c.name} {c.games}판 {c.wins}승 {c.games - c.wins}패"
+        + ("" if mode == "코발트" else f" 평균 #{c.avg_rank:.1f}") for c in r.characters[:3]))
     if r.characters and (fl := first_items_line(ms, r.characters[0].name)):
         lines.append(fl)
     lines.append(render_matches(report.nickname, ms, report.season.season_id))

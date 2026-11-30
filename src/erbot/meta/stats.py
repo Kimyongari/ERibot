@@ -280,9 +280,24 @@ class MetaStats:
             note = "\n에리봇이 모은 일반 게임 전체에 아직 이 실험체 기록이 없습니다."
         return f"{cname}: {scope.label}, {scope.rp_label} 표본에 기록이 없습니다.{note}\n{self.footer(scope)}"
 
+    def _rows_in(self, scope: Scope) -> int:
+        """그 범위(패치·점수대)의 참가자 기록 수. 점수대를 걸면 전체 경기 수보다 훨씬 적습니다."""
+        sql = "SELECT COALESCE(sum(games), 0) FROM mt_char_summary WHERE patch = ANY(%s)"
+        params: list = [scope.patches]
+        if scope.min_bucket >= 0:
+            sql += " AND rp_bucket >= %s"
+            params.append(scope.min_bucket)
+        if scope.max_bucket is not None:
+            sql += " AND rp_bucket < %s"
+            params.append(scope.max_bucket)
+        return int(self.db.execute(sql, params).fetchone()[0])
+
     def footer(self, scope: Scope) -> str:
         games, _ = self._games_in(scope)
-        return (f"📊 표본: {scope.label} {self.mode_label} {games:,}경기(에리봇이 모은 표본), {scope.rp_label}. "
+        rows = self._rows_in(scope)
+        part = (f" 중 {scope.rp_label} 참가자 기록 {rows:,}개" if scope.min_bucket >= 0 or scope.max_bucket is not None
+                else f", 참가자 기록 {rows:,}개")
+        return (f"📊 표본: {scope.label} {self.mode_label} {games:,}경기(에리봇이 모은 표본){part}. "
                 f"{self.base_note}\n"
                 f"{patch_mark(scope)}")
 
