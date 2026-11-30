@@ -535,38 +535,28 @@ class MetaStats:
                 continue
             key = (r["character"], r["weapon"]) if by_weapon else (r["character"],)
             groups.setdefault(key, Totals()).add(r)
-        # 표본이 적은 조합이 운으로 위에 오르지 않게, 기준값 쪽으로 당긴 값으로 정렬합니다(표시는 실제 값)
+        # 보이는 값(실제 값) 순서 그대로 정렬합니다. 운으로 위에 오르는 조합은 판수 기준(min_games)으로 거르고,
+        # 줄마다 승률 범위를 보여 줘서 차이가 확실한지는 범위로 판단하게 합니다.
         keyfn = {
-            "win": lambda t: -shrunk(t.wins, t.games, self.base_win),
-            "top3": lambda t: -shrunk(t.top3, t.games, self.base_top3),
-            "rank": lambda t: shrunk(t.rank_sum, t.games, self.base_rank),
+            "win": lambda t: -t.wins / t.games,
+            "top3": lambda t: -t.top3 / t.games,
+            "rank": lambda t: t.rank_sum / t.games,
             "pick": lambda t: -t.games,
-            "rp": lambda t: -shrunk(t.rp_gain_sum, t.rp_gain_n, 0.0),
-        }.get(sort, lambda t: -shrunk(t.wins, t.games, self.base_win))
+            "rp": lambda t: -(t.rp_gain_sum / t.rp_gain_n if t.rp_gain_n else 0.0),
+        }.get(sort, lambda t: -t.wins / t.games)
         eligible = [(k, t) for k, t in groups.items() if t.games >= min_games]
         low = order == "low"
         eligible.sort(key=lambda kv: keyfn(kv[1]), reverse=low)
         sort_ko = {"win": "승률", "top3": "TOP3", "rank": "평균 순위", "pick": "픽",
                    "rp": "평균 RP 변화"}.get(sort, "승률")
-        # 순서를 정한 값(표본 보정값)을 줄마다 같이 보여 줘서, 실제 값 순서와 달라 보여도 이유가 드러나게 함
-        shown = {
-            "win": lambda t: f"보정 승률 {pct(shrunk(t.wins, t.games, self.base_win))}",
-            "top3": lambda t: f"보정 TOP3 {pct(shrunk(t.top3, t.games, self.base_top3))}",
-            "rank": lambda t: f"보정 평균 {shrunk(t.rank_sum, t.games, self.base_rank):.2f}등",
-            "rp": lambda t: f"보정 RP {shrunk(t.rp_gain_sum, t.rp_gain_n, 0.0):+.1f}",
-        }.get(sort)
         wlabel = f" · {MASTERY_KO.get(wcode)}" if wcode else ""
         direction = "하위(낮은 쪽부터)" if low else "순위"
         out = [f"실험체{'·무기' if by_weapon else ''} {sort_ko} {direction}{wlabel} ({scope.label}, {scope.rp_label},"
-               f" {min_games}판 이상만)"]
-        if shown:
-            out.append("순서는 '보정' 값 기준입니다(판수가 적을수록 기준값 쪽으로 당긴 값이라,"
-                       " 실제 값 순서와 조금 다를 수 있음). 답에는 이 순서를 그대로 쓰세요.")
+               f" {min_games}판 이상만, 실제 값 순서)"]
         if not eligible:
             out.append(f"  {min_games}판 이상 모인 조합이 아직 없습니다.")
         for i, (k, t) in enumerate(eligible[:limit], 1):
             name = self.gd.character_name(k[0]) + (f"({MASTERY_KO.get(k[1], k[1])})" if by_weapon else "")
-            extra = f" · {shown(t)}" if shown else ""
-            out.append(f"{i}. {name}: {t.line()} · 픽 {pct(t.games / picks_total)}{extra}")
+            out.append(f"{i}. {name}: {t.line()} · 픽 {pct(t.games / picks_total)}")
         out.append(self.footer(scope))
         return "\n".join(out)

@@ -76,6 +76,12 @@ def render_summary(s: PlayerSummary) -> str:
 COBALT = 6
 
 
+def win_loss(wins: int, losses: int) -> str:
+    """'2승 1패', '1패', '3승'. 0인 쪽을 빼서 옮겨 쓸 때 헷갈리지 않게 합니다('0승 1패'를 '0패'로 잘못 쓰는 일)."""
+    parts = ([f"{wins}승"] if wins else []) + ([f"{losses}패"] if losses else [])
+    return " ".join(parts) or "0판"
+
+
 def render_match_line(m: MatchRecord, season_id: int | None = None) -> str:
     if m.matching_mode == COBALT:   # 코발트는 2팀이라 순위 대신 승패
         result = "🏆 승리" if m.victory else "패배"
@@ -148,7 +154,8 @@ def render_mode_report(report: PlayerReport, wanted: int = 20) -> str:
     if len(ms) < wanted:
         lines.append(f"(최근 {report.scanned}판 중 이번 시즌 {mode}는 {len(ms)}판뿐이라 이것만 보여 줍니다)")
     if mode == "코발트":
-        lines.append(f"요약: {r.games}판 {r.wins}승 {r.games - r.wins}패(승률 {pct(r.wins / r.games)}, 기준 50%) · "
+        record = win_loss(r.wins, r.games - r.wins)
+        lines.append(f"요약: {r.games}판 {record}(승률 {pct(r.wins / r.games)}, 기준 50%) · "
                      f"평균 TK {r.avg_team_kills:.1f} · 평균 킬 {r.avg_kills:.1f} · 평균 어시 {r.avg_assists:.1f} · "
                      f"평균 딜 {r.avg_damage:,.0f}  (코발트는 4인 2팀이라 TOP3·평균 순위는 보지 않음)")
     else:
@@ -156,7 +163,7 @@ def render_mode_report(report: PlayerReport, wanted: int = 20) -> str:
         lines.append(f"요약: {recent_line(r)}{gain}  (순위는 3인 1팀의 팀 순위)")
         lines.append(f"순위 흐름(최신순): {' '.join(map(str, r.ranks))}")
     lines.append("많이 한 실험체: " + ", ".join(
-        f"{c.name} {c.games}판 {c.wins}승 {c.games - c.wins}패"
+        f"{c.name} {c.games}판({win_loss(c.wins, c.games - c.wins)})"
         + ("" if mode == "코발트" else f" 평균 #{c.avg_rank:.1f}") for c in r.characters[:3]))
     if r.characters and (fl := first_items_line(ms, r.characters[0].name)):
         lines.append(fl)

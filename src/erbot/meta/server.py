@@ -132,7 +132,7 @@ def get_character_builds(name: str, kind: Literal["first", "final", "trait"] = "
 @_doc
 def get_meta_ranking(sort: Literal["win", "pick", "top3", "rank", "rp"] = "win", weapon: str | None = None,
                      version: Version = None, min_rp: int | None = None, by_weapon: bool = True,
-                     min_games: int = 30, limit: int = 15, tier: str | None = None, mode: Mode = "랭크",
+                     min_games: int = 100, limit: int = 15, tier: str | None = None, mode: Mode = "랭크",
                      order: Literal["high", "low"] = "high") -> str:
     """실험체(기본: 실험체+무기군 조합) 순위. sort: win(승률), pick(픽), top3, rank(평균 순위), rp(평균 RP 변화).
     '요즘 승률 높은 실험체?', '투척 중에 뭐가 좋아?'(weapon='투척'), '고RP 메타'(min_rp=6000),

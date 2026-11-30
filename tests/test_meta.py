@@ -547,5 +547,15 @@ def test_ranking_low_order_and_sort_value(meta_db):
     high = stats.ranking("win", min_games=1, tier="전체")
     low = stats.ranking("win", min_games=1, tier="전체", order="low")
     first = lambda text: next(line for line in text.splitlines() if line.startswith("1. "))  # noqa: E731
-    assert "보정 승률" in high and "하위(낮은 쪽부터)" in low
+    assert "실제 값 순서" in high and "하위(낮은 쪽부터)" in low
     assert first(high).split(":")[0] != first(low).split(":")[0]
+    import re
+
+    rates = [float(m) for m in re.findall(r"· 승률 ([\d.]+)%", high)]
+    assert rates == sorted(rates, reverse=True)                # 보이는 숫자 순서와 줄 순서가 같음
+
+
+def test_win_loss_drops_zero_parts():
+    from erbot.records.views import win_loss
+
+    assert (win_loss(0, 1), win_loss(2, 1), win_loss(3, 0)) == ("1패", "2승 1패", "3승")
