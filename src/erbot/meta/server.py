@@ -19,7 +19,8 @@ mcp = MCPServer(
     instructions=(
         "이터널 리턴 랭크 스쿼드 경기 표본으로 만든 전체 통계(실험체 승률·픽률·평균 순위, 첫템·최종 장비·증강 채택률,"
         " 실험체 순위)를 조회합니다. 결과 끝의 표본 크기와 기간을 답에 꼭 밝히세요."
-        " 티어(tier)나 최소 RP(min_rp)로 구간을 좁힐 수 있습니다. 티어 경계·컷 점수는 get_tier_cutoffs."
+        " 랭크는 따로 정하지 않으면 다이아몬드 이상(dak.gg 기본값) 기준이고, tier='전체'면 모든 점수대입니다."
+        " 티어 경계·컷 점수는 get_tier_cutoffs."
         " mode='일반'·'코발트'면 일반 게임·코발트 프로토콜 표본(RP·티어 구분 없음)으로 봅니다."
     ),
 )
@@ -104,6 +105,7 @@ def get_character_stats(name: str, version: Version = None, min_rp: int | None =
     tier: 티어 구간. 아이언/브론즈/실버/골드/플래티넘/다이아몬드/메테오라이트/미스릴/데미갓/이터니티
     ('다이아'·'플레'·'메테오' 같은 줄임말도 됨). 그 티어만이면 '다이아몬드',
     그 위 전부면 '다이아몬드 이상', 그 아래 전부면 '골드 이하'. 경기 직전 RP로 나눕니다.
+    tier·min_rp를 비우면 다이아몬드 이상(dak.gg 기본값과 같음), 모든 점수대를 원하면 tier='전체'.
     예) '다이아 피오라 승률' -> tier='다이아몬드'."""
     return _guard(_ranked_or_normal, mode, name, version, min_rp, tier,
                   lambda st, v, rp, t: st.character_stats(name, v, rp, t))
@@ -120,7 +122,8 @@ def get_character_builds(name: str, kind: Literal["first", "final", "trait"] = "
     final은 전설 이상 완성 장비만 셉니다(일찍 탈락한 판의 중간 장비는 빠짐).
     tier: 티어 구간. 아이언/브론즈/실버/골드/플래티넘/다이아몬드/메테오라이트/미스릴/데미갓/이터니티
     ('다이아'·'플레'·'메테오' 같은 줄임말도 됨). 그 티어만이면 '다이아몬드',
-    그 위 전부면 '다이아몬드 이상', 그 아래 전부면 '골드 이하'. 경기 직전 RP로 나눕니다."""
+    그 위 전부면 '다이아몬드 이상', 그 아래 전부면 '골드 이하'. 경기 직전 RP로 나눕니다.
+    tier·min_rp를 비우면 다이아몬드 이상(dak.gg 기본값과 같음), 모든 점수대를 원하면 tier='전체'."""
     return _guard(_ranked_or_normal, mode, name, version, min_rp, tier,
                   lambda st, v, rp, t: st.builds(name, kind, slot, v, rp, weapon, max(1, min(limit, 15)), t))
 
@@ -136,7 +139,8 @@ def get_meta_ranking(sort: Literal["win", "pick", "top3", "rank", "rp"] = "win",
     '미스릴 이상 메타'(tier='미스릴 이상')에 씁니다.
     tier: 티어 구간. 아이언/브론즈/실버/골드/플래티넘/다이아몬드/메테오라이트/미스릴/데미갓/이터니티
     ('다이아'·'플레'·'메테오' 같은 줄임말도 됨). 그 티어만이면 '다이아몬드',
-    그 위 전부면 '다이아몬드 이상', 그 아래 전부면 '골드 이하'. 경기 직전 RP로 나눕니다."""
+    그 위 전부면 '다이아몬드 이상', 그 아래 전부면 '골드 이하'. 경기 직전 RP로 나눕니다.
+    tier·min_rp를 비우면 다이아몬드 이상(dak.gg 기본값과 같음), 모든 점수대를 원하면 tier='전체'."""
     return _guard(lambda: _stats(mode).ranking(sort, weapon, version, min_rp, by_weapon, max(5, min_games),
                                                max(3, min(limit, 30)), tier))
 

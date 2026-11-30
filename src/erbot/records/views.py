@@ -73,8 +73,14 @@ def render_summary(s: PlayerSummary) -> str:
     return "\n".join(lines)
 
 
+COBALT = 6
+
+
 def render_match_line(m: MatchRecord, season_id: int | None = None) -> str:
-    result = "🏆 #1" if m.victory else f"#{m.rank}"
+    if m.matching_mode == COBALT:   # 코발트는 2팀이라 순위 대신 승패
+        result = "🏆 승리" if m.victory else "패배"
+    else:
+        result = "🏆 #1" if m.victory else f"#{m.rank}"
     gain = f" | RP {signed(m.mmr_gain)}" if m.mmr_gain is not None else ""
     old = " [지난 시즌]" if season_id is not None and m.season_id not in (None, season_id) else ""
     weapon = f" | 첫 무기 {m.first_items['무기']}" if m.first_items.get("무기") else ""
@@ -125,4 +131,34 @@ def render_report(report: PlayerReport) -> str:
         else:
             lines.append(f"최근 {len(report.matches)}경기는 모두 지난 시즌 경기입니다.")
     lines.append(render_matches(report.nickname, report.matches, sid))
+    return "\n".join(lines)
+
+
+def render_mode_report(report: PlayerReport, wanted: int = 20) -> str:
+    """모드별 최근 경기(랭크·일반·코발트) 도구 결과. 코발트는 4인 2팀이라 승패·승률로 요약합니다."""
+    ms, r, mode = report.matches, report.recent, report.mode
+    head = f"{report.nickname} 이번 시즌 최근 {mode} {len(ms)}판 (최근 경기 {report.scanned}판을 훑어 {mode}만 골라냄)"
+    lines = []
+    if mode == "랭크":
+        lines += [render_summary(report.season), ""]
+    lines.append(head)
+    if not ms:
+        lines.append(f"최근 경기 {report.scanned}판 안에 이번 시즌 {mode} 경기가 없습니다.")
+        return "\n".join(lines)
+    if len(ms) < wanted:
+        lines.append(f"(최근 {report.scanned}판 중 이번 시즌 {mode}는 {len(ms)}판뿐이라 이것만 보여 줍니다)")
+    if mode == "코발트":
+        lines.append(f"요약: {r.games}판 {r.wins}승 {r.games - r.wins}패(승률 {pct(r.wins / r.games)}, 기준 50%) · "
+                     f"평균 TK {r.avg_team_kills:.1f} · 평균 킬 {r.avg_kills:.1f} · 평균 어시 {r.avg_assists:.1f} · "
+                     f"평균 딜 {r.avg_damage:,.0f}  (코발트는 4인 2팀이라 TOP3·평균 순위는 보지 않음)")
+    else:
+        gain = f", RP 합계 {signed(r.rp_change)}" if mode == "랭크" else ""
+        lines.append(f"요약: {recent_line(r)}{gain}  (순위는 3인 1팀의 팀 순위)")
+        lines.append(f"순위 흐름(최신순): {' '.join(map(str, r.ranks))}")
+    lines.append("많이 한 실험체: " + ", ".join(
+        f"{c.name} {c.games}판 {c.wins}승" + ("" if mode == "코발트" else f" 평균 #{c.avg_rank:.1f}")
+        for c in r.characters[:3]))
+    if r.characters and (fl := first_items_line(ms, r.characters[0].name)):
+        lines.append(fl)
+    lines.append(render_matches(report.nickname, ms, report.season.season_id))
     return "\n".join(lines)

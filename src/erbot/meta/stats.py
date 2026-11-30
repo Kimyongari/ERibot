@@ -28,6 +28,8 @@ LATE_MATERIALS = {401401, 401209, 401304, 401403, 401208}
 BASE_WIN, BASE_TOP3, BASE_RANK = 0.125, 0.375, 4.5
 MIN_GAMES = 30          # 이보다 적으면 순위·비교에서 빼고 "표본 적음"이라고 씀
 LATEST_MIN_GAMES = 500  # 새 패치가 이만큼 모이기 전에는 직전 패치를 기본으로 씀
+DEFAULT_TIER = "다이아몬드 이상"   # 랭크 통계 기본 점수대(dak.gg 실시간 통계 기본값과 같음)
+ALL_TIERS_WORDS = {"전체", "모든점수대", "전체점수대", "전구간", "전체티어", "모든티어", "all"}
 DEFAULT_PLAYERS = 22    # 경기당 평균 참가자(경기 단위 기록이 없을 때만 씀)
 _WEAPON_BY_KO = {ko: code for code, ko in MASTERY_KO.items()}
 
@@ -167,6 +169,10 @@ class MetaStats:
         return [p for p in all_patches if version_key(p) >= version_key(first)]
 
     def scope(self, version: str | None, min_rp: int | None, tier: str | None = None) -> Scope | str:
+        if tier and re.sub(r"\s+", "", tier).lower() in ALL_TIERS_WORDS:
+            tier = None                       # '전체'를 콕 집어 말하면 모든 점수대
+        elif self.mode == "랭크" and not tier and not min_rp:
+            tier = DEFAULT_TIER               # 따로 말이 없으면 dak.gg처럼 다이아몬드 이상
         if self.mode != "랭크" and (tier or min_rp):
             return "일반 게임은 RP가 오르내리지 않아 티어·RP로 나눠 볼 수 없습니다. tier·min_rp 없이 다시 조회하세요."
         patches = self.patches()

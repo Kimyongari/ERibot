@@ -11,7 +11,7 @@ API 호출: 닉네임 -> userId(캐시 30분) 1회, 시즌 통계 1회, 최근 �
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from erbot.common.db import Database
 from erbot.common.er_api import ErApiClient, ErApiError, ErApiNotFound
@@ -20,8 +20,11 @@ from erbot.gamedata.repository import GameData
 from erbot.meta.tiers import cutoffs, tier_of
 
 USER_ID_TTL = 30 * 60
+KST = timezone(timedelta(hours=9))
 SQUAD = 3
 RANKED = 3
+MODE_CODE = {"랭크": 3, "일반": 2, "코발트": 6}   # 모드별 최근 경기 도구가 쓰는 matchingMode
+MODE_PAGES = 8   # 모드별 최근 경기를 찾을 때 훑는 최대 쪽 수(한 쪽 10판, API 1번)
 EQUIPMENT_SLOTS = ("0", "1", "2", "3", "4")  # 무기, 옷, 머리, 팔, 다리
 SLOT_KO = dict(zip(EQUIPMENT_SLOTS, ("무기", "옷", "머리", "팔", "다리"), strict=True))
 
@@ -110,6 +113,7 @@ class MatchRecord:
     core_trait_code: int | None = None
     core_trait_group: str | None = None                          # 파괴/저항/지원/혼돈
     sub_trait_codes: list[int] = field(default_factory=list)     # 보조 특성(첫 계열 2개, 둘째 계열 2개)
+    matching_mode: int | None = None                             # 2 일반, 3 랭크, 6 코발트 ...
 
     @property
     def played_at(self) -> str:
@@ -155,6 +159,8 @@ class PlayerReport:
     matches: list[MatchRecord]
     recent: RecentSummary                      # 최근 N게임 전체(카드·임베드용)
     season_recent: RecentSummary | None = None  # 그중 이번 시즌 경기만(LLM 도구 결과용)
+    mode: str = "전체"                          # 모드별 최근 경기면 '랭크'·'일반'·'코발트'
+    scanned: int = 0                            # 모드별로 찾으며 훑은 최근 경기 수
 
 
 def summarize(matches: list[MatchRecord]) -> RecentSummary:
@@ -186,6 +192,22 @@ def summarize(matches: list[MatchRecord]) -> RecentSummary:
     )
 
 
+def _season_of(g: dict, gd: GameData) -> int | None:
+    """경기의 시즌. 일반·코발트는 seasonId가 0으로 오므로, 시작 시각이 이번 시즌 시작 이후면 이번 시즌으로 봅니다
+    (이전이면 -1 = 지난 시즌)."""
+    sid = g.get("seasonId")
+    if sid:
+        return sid
+    season = gd.current_season()
+    started = _parse_time(g.get("startDtm"))
+    if season is None or started is None or not season["start_at"]:
+        return None
+    start = datetime.fromisoformat(str(season["start_at"]))
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=KST)
+    return season["season_id"] if started >= start else -1
+
+
 def _parse_time(value: str | None) -> datetime | None:
     if not value:
         return None
@@ -204,15 +226,18 @@ class RecordsService:
         self._user_ids: dict[str, tuple[str, float]] = {}
         self._canary: str | None = None
 
-    async def game_feedback(self, game_id: int, nickname: str | None) -> str:
-        """경기 번호 하나로 피드백 근거(내 기록, 같은 판 비교, 같은 실험체 평균, 빌드 선택). API 호출 1번."""
+    async def game_feedback(self, game_id: int, nickname: str | None, db_for=None) -> str:
+        """경기 번호 하나로 피드백 근거(내 기록, 같은 판 비교, 같은 실험체 평균, 빌드 선택). API 호출 1번.
+        db_for(모드 이름) -> 그 모드 표본 DB. 일반·코발트 판은 그 모드 표본과 비교합니다(없으면 비교 생략)."""
         from erbot.records.game_review import GameReview
 
         try:
             players = await self.api.game(game_id)
         except ErApiNotFound:
             players = []
-        return GameReview(self.conn).render(game_id, players, nickname)
+        mode = {2: "일반", 6: "코발트"}.get(players[0].get("matchingMode")) if players else None
+        db = db_for(mode) if mode and db_for else self.conn
+        return GameReview(db).render(game_id, players, nickname)
 
     async def _user_id(self, nickname: str) -> str:
         key = nickname.strip()
@@ -311,6 +336,32 @@ class RecordsService:
                 break
         return [self._match(g, gd) for g in games[:count]]
 
+    async def mode_report(self, nickname: str, mode: str = "랭크", count: int = 20,
+                          max_pages: int = MODE_PAGES) -> PlayerReport:
+        """한 모드(랭크·일반·코발트)의 이번 시즌 최근 경기 count판. 최근 경기 목록을 10판씩 넘기며 그 모드만 고릅니다
+        (최대 max_pages쪽 = API max_pages번). 성향 분석도 이걸 써서, 다른 모드를 많이 한 사람도
+        판수가 모자라지 않게 합니다."""
+        code = MODE_CODE[mode]
+        season = await self.summary(nickname)   # 시즌 번호·현재 RP(랭크 기록이 없어도 시즌 정보는 옴)
+        gd = GameData(self.conn)
+        uid = await self._user_id(nickname)
+        count = max(1, min(count, 20))
+        picked: list[MatchRecord] = []
+        cursor, scanned = None, 0
+        for _ in range(max_pages):
+            page, cursor = await self.api.user_games(uid, cursor)
+            scanned += len(page)
+            for g in page:
+                if g.get("matchingMode") == code:
+                    m = self._match(g, gd)
+                    if m.season_id == season.season_id:
+                        picked.append(m)
+            if len(picked) >= count or not page or not cursor:
+                break
+        matches = picked[:count]
+        recent = summarize(matches)
+        return PlayerReport(season.nickname, season, matches, recent, recent if matches else None, mode, scanned)
+
     async def report(self, nickname: str, count: int = 20) -> PlayerReport:
         """dak.gg처럼 시즌 요약 + 최근 N게임 요약 + 경기 목록을 한 번에.
         최근 N게임은 시즌을 가리지 않으므로 경기마다 시즌을 표시하고, 요약은 이번 시즌 경기로만 냅니다."""
@@ -352,7 +403,7 @@ class RecordsService:
             play_seconds=g.get("playTime") or g.get("duration") or 0,
             core_trait=gd.trait_name(core) if core else None,
             items=items,
-            season_id=g.get("seasonId"),
+            season_id=_season_of(g, gd),
             first_items=first,
             character_code=g.get("characterNum"),
             weapon_code=g.get("bestWeapon"),
@@ -365,4 +416,5 @@ class RecordsService:
             core_trait_code=core,
             core_trait_group=gd.trait_group(core) if core else None,
             sub_trait_codes=[int(t) for t in (g.get("traitFirstSub") or []) + (g.get("traitSecondSub") or []) if t],
+            matching_mode=mode_code,
         )

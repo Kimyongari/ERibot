@@ -17,6 +17,7 @@ from erbot.gamedata.repository import GameData
 from erbot.meta.collector import KST, PatchCalendar, parse_time
 from erbot.meta.tiers import RP_BUCKET, cutoffs, tier_of
 
+NORMAL, COBALT = 2, 6
 SLOTS = ("무기", "옷", "머리", "팔", "다리")
 MIN_SAMPLE = 30        # 같은 구간 표본이 이보다 적으면 전체 RP로 넓힘
 TIER_SPAN = 1000       # 비슷한 RP 구간: 내 RP ±1000
@@ -60,8 +61,11 @@ def _vs(mine: float, avg) -> str:
 
 class GameReview:
     def __init__(self, db: Database) -> None:
+        """db: 그 경기 모드의 표본 연결(랭크는 공용, 일반·코발트는 connect_normal).
+        게임 데이터·패치노트도 이걸로 읽습니다(search_path에 공용 스키마가 있음)."""
         self.db = db
         self.gd = GameData(db)
+        self.cobalt = False
 
     def _english_name(self, english: str) -> str:
         """경기 기록의 killerCharacter는 영어 이름(예: Abigail)이라 한국어 이름으로 바꿉니다."""
@@ -92,7 +96,10 @@ class GameReview:
         """같은 순위대(1~3등 / 4~6등 / 7~8등)에서 같은 실험체·무기를 한 사람들과 딜·TK·분당 딜·데스 비교.
         전체 평균에는 일찍 탈락한 판이 섞여 있어서, 오래 산 판일수록 '평균보다 높게' 나오는 문제를 피합니다."""
         rank = me.get("gameRank") or 8
-        low, high, label = (1, 3, "1~3등") if rank <= 3 else (4, 6, "4~6등") if rank <= 6 else (7, 8, "7~8등")
+        if self.cobalt:   # 2팀: 이긴 판끼리, 진 판끼리
+            low, high, label = (1, 1, "이긴 판") if rank == 1 else (2, 2, "진 판")
+        else:
+            low, high, label = (1, 3, "1~3등") if rank <= 3 else (4, 6, "4~6등") if rank <= 6 else (7, 8, "7~8등")
         sql = ("SELECT count(*), avg(damage), avg(team_kill), avg(damage * 60.0 / play_seconds), avg(deaths)"
                " FROM mt_player p JOIN mt_game g USING (game_id) WHERE g.patch = %s AND p.character = %s"
                " AND p.weapon = %s AND p.game_rank BETWEEN %s AND %s AND p.play_seconds >= 180")
@@ -171,6 +178,10 @@ class GameReview:
         started = parse_time(first["startDtm"]) if first.get("startDtm") else None
         mode = MATCHING_MODE_KO.get(first.get("matchingMode"), f"모드{first.get('matchingMode')}")
         ranked_squad = first.get("matchingMode") == RANKED and first.get("matchingTeamMode") == SQUAD
+        self.cobalt = first.get("matchingMode") == COBALT
+        # 메타 표본과 비교할 수 있는 모드: 랭크·일반 스쿼드, 코발트(각자 표본 스키마)
+        comparable = ranked_squad or self.cobalt or (first.get("matchingMode") == NORMAL
+                                                     and first.get("matchingTeamMode") == SQUAD)
         patch = PatchCalendar(self.db).at(started) if started else None
         cut = cutoffs(self.db, first.get("seasonId"))
         avg_mmr = first.get("mmrAvg")
@@ -180,7 +191,10 @@ class GameReview:
         # duration은 사람마다 자기가 게임에 있던 시간이라, 가장 긴 값이 경기 길이
         length = max((p.get("duration") or 0) for p in players)
         teams = len({p.get("teamNumber") for p in players if p.get("teamNumber") is not None}) or len(players)
-        head += f" | {round(length / 60)}분 | {len(players)}명 {teams}팀(3인 1팀, 순위는 팀 순위)"
+        if self.cobalt:
+            head += f" | {round(length / 60)}분 | {len(players)}명 {teams}팀(코발트 프로토콜: 4인 1팀, 이기거나 지거나)"
+        else:
+            head += f" | {round(length / 60)}분 | {len(players)}명 {teams}팀(3인 1팀, 순위는 팀 순위)"
         if avg_mmr:
             head += f" | 평균 RP {avg_mmr:,}({tier_of(avg_mmr, cut)})"
 
@@ -196,10 +210,14 @@ class GameReview:
         cname, wname = gd.character_name(char), gd.weapon_name(weapon)
         rp = me.get("mmrBefore")
         out = [head, f"\n[{me.get('nickname')}의 기록]"]
-        rank_line = (f"- {cname}({wname}) Lv.{me.get('characterLevel', 0)} | 팀 순위 {me.get('gameRank')}등"
-                     f" / {teams}팀")
-        if me.get("victory"):
-            rank_line += " 🏆"
+        if self.cobalt:
+            rank_line = (f"- {cname}({wname}) Lv.{me.get('characterLevel', 0)} | "
+                         + ("승리 🏆" if me.get("victory") else "패배"))
+        else:
+            rank_line = (f"- {cname}({wname}) Lv.{me.get('characterLevel', 0)} | 팀 순위 {me.get('gameRank')}등"
+                         f" / {teams}팀")
+            if me.get("victory"):
+                rank_line += " 🏆"
         if ranked_squad and rp is not None:
             after = me.get("mmrAfter") or rp + (me.get("mmrGain") or 0)
             rank_line += (f" | RP {rp:,}({tier_of(rp, cut)}) → {after:,} ({me.get('mmrGain') or 0:+d}:"
@@ -244,21 +262,30 @@ class GameReview:
         winners = [p for p in players if p.get("gameRank") == 1]
         if winners and not me.get("victory"):
             w_avg = sum(p.get("damageToPlayer") or 0 for p in winners) / len(winners)
-            out.append(f"- 우승 팀({', '.join(gd.character_name(p.get('characterNum')) for p in winners)}):"
+            names = ", ".join(gd.character_name(p.get("characterNum")) for p in winners)
+            out.append(f"- {'이긴' if self.cobalt else '우승'} 팀({names}):"
                        f" 1인 평균 딜 {w_avg:,.0f}, 팀 TK {winners[0].get('teamKill', 0)}")
 
-        if not ranked_squad or not patch:
-            out.append("\n랭크 스쿼드 경기가 아니라 메타 통계와는 비교하지 않습니다.")
+        if not comparable or not patch:
+            out.append(f"\n{mode} 경기는 에리봇이 모으는 모드(랭크·일반 스쿼드, 코발트)가 아니라"
+                       " 통계와는 비교하지 않습니다.")
             return "\n".join(out)
 
-        # 메타 통계와 비교
+        # 메타 통계와 비교(랭크만 RP 구간으로 좁힘)
+        rp = rp if ranked_squad else None
         base = self._baseline(patch, char, weapon, rp)
         out.append("\n[같은 실험체 평균과 비교]")
         if base is None:
             out.append(f"- {cname}({wname})는 {patch} 패치 표본이 {MIN_SAMPLE}판보다 적어 비교하지 않습니다.")
         else:
-            out.append(f"- 전체 평균: {base.label} {cname}({wname}) {base.games:,}판 | 승률 {_pct(base.win)}"
-                       f" · 평균 {base.avg_rank:.2f}등 (이 판 {me.get('gameRank')}등)")
+            if self.cobalt:
+                result = "이 판 " + ("승리" if me.get("victory") else "패배")
+            else:
+                result = f"이 판 {me.get('gameRank')}등"
+            rank_avg = "" if self.cobalt else f" · 평균 {base.avg_rank:.2f}등"
+            base_note = " (기준 50%)" if self.cobalt else ""
+            out.append(f"- 전체 평균: {mode} {base.label} {cname}({wname}) {base.games:,}판 | 승률 {_pct(base.win)}"
+                       f"{base_note}{rank_avg} ({result})")
         group = self._placement_line(me, patch, char, weapon, rp)
         if group:
             out.append(group)
@@ -281,5 +308,5 @@ class GameReview:
         out.append("- 최종 장비: " + ", ".join(
             gd.item_name(final[str(s)]) + (f"({grade_ko[grades[str(s)]]})" if grades.get(str(s)) in grade_ko else "")
             for s in range(len(SLOTS)) if final.get(str(s))))
-        out.append("\n(첫 장비 = 칸마다 처음 낀 에픽 이상 장비. 표본은 에리봇이 모은 랭크 스쿼드 경기입니다)")
+        out.append(f"\n(첫 장비 = 칸마다 처음 낀 에픽 이상 장비. 표본은 에리봇이 모은 {mode} 경기입니다)")
         return "\n".join(out)

@@ -228,7 +228,7 @@ def test_game_review(meta_db):
     assert "경기 #101" in text and "3.0 패치" in text and "팀 순위 5등 / 4팀" in text
     assert "다른맨(글러브)의 기본 공격 (2페이즈 1번)" in text
     assert "팀 딜 중 50.0%" in text and "우승 팀(테스트맨)" in text
-    assert "전체 평균: 3.0 패치 RP 5,200~7,200 다른맨" in text
+    assert "전체 평균: 랭크 3.0 패치 RP 5,200~7,200 다른맨" in text
     assert "첫 무기: 시험 공 → 채택 2위(14.3%" in text and "많이 쓰는 것: 시험 투척기 85.7%" in text
     assert "핵심 증강: 시험 특성 → 채택 1위" in text and "첫 머리" not in text
     assert "RP 6,200(다이아몬드) → 6,190 (-10: 경기 점수 +10, 입장료 -20)" in text
@@ -236,8 +236,12 @@ def test_game_review(meta_db):
     assert "닉네임이 필요" in review.render(101, players, None)
     assert "닉네임이 없습니다" in review.render(101, players, "없는사람")
     assert "찾지 못했습니다" in review.render(999, [], "b")
-    normal = [dict(p, matchingMode=2) for p in players]
-    assert "메타 통계와는 비교하지 않습니다" in review.render(101, normal, "b")
+    rumble = [dict(p, matchingMode=8) for p in players]       # 모으지 않는 모드는 통계와 비교 안 함
+    assert "통계와는 비교하지 않습니다" in review.render(101, rumble, "b")
+    cobalt = [dict(p, matchingMode=6, matchingTeamMode=4, gameRank=1 if i < 4 else 2, victory=int(i < 4))
+              for i, p in enumerate(players)]
+    text_c = review.render(101, cobalt, "b")
+    assert "4인 1팀, 이기거나 지거나" in text_c and "| 승리" in text_c and "팀 순위" not in text_c
 
 
 def _with_vision(game: list[dict]) -> list[dict]:
@@ -435,8 +439,10 @@ def test_ranked_by_default_and_normal_when_ranked_has_none(meta_db, normal_db, m
     fallback = server.get_character_stats("테스트맨")
     assert fallback.startswith("랭크 게임 기록이 0판이라 일반 게임 기준")
     assert "📌 기준: 일반 게임(점수 구분 없음)" in fallback
-    ranked = server.get_character_stats("다른맨")                 # 랭크에 있으면 랭크 그대로
-    assert "📌 기준: 랭크 게임(모든 점수대)" in ranked and "일반 게임" not in ranked
+    ranked = server.get_character_stats("다른맨")                 # 랭크에 있으면 랭크 그대로, 기본은 다이아몬드 이상
+    assert "📌 기준: 랭크 게임(점수 기준: 다이아몬드 이상" in ranked and "일반 게임" not in ranked
+    everyone = server.get_character_stats("다른맨", tier="전체")   # '전체'라고 하면 모든 점수대
+    assert "📌 기준: 랭크 게임(모든 점수대)" in everyone
     tiered = server.get_character_stats("다른맨", tier="다이아몬드 이상")
     assert "랭크 게임(점수 기준: 다이아몬드 이상" in tiered
     asked = server.get_character_stats("다른맨", mode="일반")      # 요청하면 일반
@@ -517,3 +523,19 @@ def test_collector_stops_at_call_cap(meta_db):
     api = FakeApi({gid: _game() for gid in range(101, 110)})
     report = asyncio.run(MetaCollector(api, meta_db, daily_games=100, pause=0).run(50, max_calls=4))
     assert report.calls <= 5 and report.games < 9 and "호출 상한" in report.message
+
+
+def test_style_labels_follow_rank_and_mode():
+    from erbot.records.style import Metric, _styles
+
+    def ms(rank, top3, kills=3.0, base_kills=3.0):
+        return {"평균 등수": Metric("평균 등수", rank, 4.0, False), "TOP3 비율": Metric("TOP3 비율", top3, 0.4, True),
+                "킬": Metric("킬", kills, base_kills, True), "TK(팀 킬 관여)": Metric("TK(팀 킬 관여)", 10, 10, True),
+                "분당 딜": Metric("분당 딜", 900, 900, True)}
+
+    assert _styles(ms(2.6, 0.75))[0].startswith("운영형")        # 교전 평균 + 등수 좋음 -> 균형형이 아님
+    assert _styles(ms(4.7, 0.29))[0].startswith("마무리 아쉬움")   # 교전 평균 + 등수 나쁨
+    assert _styles(ms(4.0, 0.4))[0].startswith("균형형")
+    cobalt = {"승률": Metric("승률", 0.7, 0.5, True), "킬": Metric("킬", 6, 4, True),
+              "TK(팀 킬 관여)": Metric("TK(팀 킬 관여)", 14, 10, True), "분당 딜": Metric("분당 딜", 1200, 900, True)}
+    assert _styles(cobalt, "코발트")[0] == "캐리형: 교전 지표와 승률 모두 기준보다 좋음"
