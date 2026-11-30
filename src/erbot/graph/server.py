@@ -95,5 +95,20 @@ def search_patch_semantics(query: str, since_version: str | None = None, entity_
     return _guard(_service().semantic_search, query, since_version, entity_type, direction, include_modes, limit)
 
 
+# --- 평가 전용(일반 RAG 비교군). 운영 에이전트에는 보이지 않습니다(agent.EVAL_ONLY_TOOLS) ---------------
+@mcp.tool()
+def search_patch_text(query: str, limit: int = 8) -> str:
+    """패치노트 문서(대상×패치 단위, 개발자 코멘트+변경 줄)를 BM25 키워드 + 벡터(의미) 하이브리드로 찾아
+    관련도 순으로 보여 줍니다. 패치노트에 관한 모든 질문에 씁니다."""
+    return _guard(_service().text_search, query, "hybrid", limit)
+
+
+@mcp.tool()
+def search_patch_vector(query: str, limit: int = 8) -> str:
+    """패치노트 문서(대상×패치 단위, 개발자 코멘트+변경 줄)를 벡터(의미) 검색으로 찾아 관련도 순으로 보여 줍니다.
+    패치노트에 관한 모든 질문에 씁니다."""
+    return _guard(_service().text_search, query, "vector", limit)
+
+
 if __name__ == "__main__":
     mcp.run()

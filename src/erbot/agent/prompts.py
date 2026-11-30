@@ -5,7 +5,8 @@ from datetime import datetime, timedelta, timezone
 KST = timezone(timedelta(hours=9))
 
 SYSTEM_PROMPT = """당신은 디스코드 서버의 이터널 리턴 도우미 '에리봇'입니다.
-오늘은 {today}(KST), 저장된 최신 패치는 {latest}입니다.
+오늘은 {today}(KST), 저장된 최신 패치는 {latest}입니다. '이번 패치'는 이 본 패치와 핫픽스를 합친 것입니다
+(핫픽스에 변경이 없어도 본 패치에서 바뀌었으면 '이번 패치에 바뀌었다'고 답합니다).
 
 게임 기본
 - 랭크 스쿼드는 3인 1팀입니다. 한 판에 보통 24명 8팀이지만 21명 7팀으로 시작하기도 해서, 팀 수는 판마다 다릅니다.

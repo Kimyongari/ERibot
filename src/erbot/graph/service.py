@@ -285,22 +285,25 @@ class GraphService:
     def retrieve(self, query: str, method: str = "graph", k: int = 8, since_version: str | None = None,
                  entity_type: str | None = None, direction: str | None = None,
                  include_modes: bool = False) -> tuple[list[DocRow], dict[str, list[str]]]:
-        """method: keyword / vector / hybrid / graph(hybrid + 그래프 확장). 평가에서도 씁니다."""
+        """method: keyword(BM25) / vector / hybrid(BM25+벡터, RRF) / graph(hybrid + 그래프 확장).
+        평가 비교용: like(예전 LIKE 키워드) / hybrid_like(LIKE+벡터)."""
         filters = {"since_seq": since_seq(self.conn, since_version), "until_seq": None,
                    "entity_type": entity_type, "direction": direction, "include_modes": include_modes}
         vec_hits = kw_hits = []
-        if method in ("vector", "hybrid", "graph"):
+        if method in ("vector", "hybrid", "graph", "hybrid_like"):
             if self.embedder is None:
                 raise RuntimeError("임베딩 설정(OPENROUTER_KEY)이 없습니다.")
             vec_hits = self.q.vector_search(self.embedder.embed_query(query), 40, **filters)
         if method in ("keyword", "hybrid", "graph"):
+            kw_hits = self.q.bm25_search(query, 40, **filters)
+        elif method in ("like", "hybrid_like"):
             kw_hits = self.q.keyword_search(keyword_tokens(query), 40, **filters)
         if method == "vector":
             return vec_hits[:k], {}
-        if method == "keyword":
+        if method in ("keyword", "like"):
             return kw_hits[:k], {}
         fused = rrf([vec_hits, kw_hits])[:k]
-        if method == "hybrid":
+        if method in ("hybrid", "hybrid_like"):
             return fused, {}
         return fused, self._expand(fused[:5])
 
@@ -327,6 +330,11 @@ class GraphService:
             if lines:
                 notes[d.doc_id] = lines
         return notes
+
+    def text_search(self, query: str, method: str = "hybrid", limit: int = 8) -> str:
+        """그래프 확장 없는 순수 검색(평가의 'RAG' 비교군). method: hybrid(BM25+벡터) / vector."""
+        docs, _ = self.retrieve(query, method, max(3, min(limit, 15)))
+        return render_search(query, docs, {}, None, resolve_scope(self.conn, None))
 
     def semantic_search(self, query: str, since_version: str | None = None, entity_type: str | None = None,
                         direction: str | None = None, include_modes: bool = False, limit: int = 8) -> str:

@@ -5,6 +5,7 @@ CLI와 디스코드 봇이 같은 조립 코드를 씁니다.
 
 import asyncio
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
@@ -28,9 +29,18 @@ log = logging.getLogger(__name__)
 
 
 def latest_patch_label(conn: Database) -> str | None:
-    row = conn.execute("SELECT version, published_at FROM pn_patch WHERE version IS NOT NULL"
-                       " ORDER BY published_at DESC, article_id DESC LIMIT 1").fetchone()
-    return f"{row['version']} 패치 ({row['published_at']}, 저장된 최신)" if row else None
+    """에이전트 프롬프트의 '저장된 최신 패치'. 핫픽스가 최신이어도 본 패치를 기준으로 핫픽스를 함께 적습니다
+    ('13.2b가 최신이니 이번 패치는 13.2b'로 오해해 13.2 본 패치 변경을 '없다'고 하던 문제, 평가에서 발견)."""
+    base = conn.execute("SELECT version, published_at FROM pn_patch WHERE kind = 'patch'"
+                        " AND version ~ '^[0-9]+[.][0-9]+$' ORDER BY published_at DESC, article_id DESC LIMIT 1"
+                        ).fetchone()
+    if not base:
+        return None
+    fixes = [r[0] for r in conn.execute(
+        "SELECT DISTINCT version FROM pn_patch WHERE version ~ %s AND version <> %s ORDER BY version",
+        (f"^{re.escape(base['version'])}[a-z]$", base["version"])).fetchall()]
+    hot = f", 핫픽스 {'·'.join(fixes)} 포함" if fixes else ""
+    return f"{base['version']} 패치 ({base['published_at']}{hot}, 저장된 최신)"
 
 
 @dataclass

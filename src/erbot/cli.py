@@ -56,6 +56,23 @@ async def _graph(args: argparse.Namespace) -> None:
         print(await app.rebuild_graph(force=True))
 
 
+async def _eval_rag(args: argparse.Namespace) -> None:
+    from erbot.evaluation import rag_vs_graph, retrieval_eval
+
+    if args.rejudge:
+        await rag_vs_graph.rejudge(args.rejudge, args.answers_out, args.categories)
+        return
+    if args.only != "answers":
+        await asyncio.to_thread(retrieval_eval.main, args.retrieval_out)
+    if args.only != "retrieval":
+        if args.limit:
+            items = rag_vs_graph.load_items()[: args.limit]
+            answers = await rag_vs_graph.run_answers(items, args.systems or list(rag_vs_graph.SYSTEMS))
+            print([(a.system, a.qid, a.verdict, a.reason[:80]) for a in answers])
+        else:
+            await rag_vs_graph.main(args.answers_out, args.systems)
+
+
 async def _eval(args: argparse.Namespace) -> None:
     from erbot.evaluation.runner import run_evaluation
 
@@ -115,6 +132,13 @@ async def _usage(args: argparse.Namespace) -> None:
 
     async with open_app(with_agent=False) as app:
         print(report(app.conn, days=args.days, recent=args.recent, tz=KST))
+
+
+async def _feedback(args: argparse.Namespace) -> None:
+    from erbot.discord_bot.feedback import report
+
+    async with open_app(with_agent=False) as app:
+        print(report(app.conn, limit=args.limit, tz=KST))
 
 
 async def _meta_backfill(args: argparse.Namespace) -> None:
@@ -199,6 +223,16 @@ def main() -> None:
 
     sub.add_parser("graph", help="지식그래프·임베딩 다시 만들기").set_defaults(func=_graph)
 
+    p = sub.add_parser("eval-rag", help="일반 RAG vs GraphRAG 평가(검색 단계 + 답변, docs/GRAPHRAG_EVAL.md)")
+    p.add_argument("--retrieval-out", default="eval/results/retrieval.json")
+    p.add_argument("--answers-out", default="eval/results/answers.json")
+    p.add_argument("--only", choices=("retrieval", "answers"), help="한쪽만 돌림")
+    p.add_argument("--systems", nargs="*", help="답변 비교 시스템(기본: 전부)")
+    p.add_argument("--limit", type=int, help="답변 문항 수 제한(시험 실행용)")
+    p.add_argument("--rejudge", metavar="ANSWERS_JSON", help="저장된 답을 채점만 다시 해서 --answers-out에 저장")
+    p.add_argument("--categories", nargs="*", help="--rejudge 때 이 유형만")
+    p.set_defaults(func=_eval_rag)
+
     p = sub.add_parser("eval", help="GraphRAG 평가")
     p.add_argument("--answers", action="store_true", help="LLM 답변까지 비교(토큰 비용 발생)")
     p.add_argument("--out", default="docs/EVAL_RESULTS.md", help="결과를 쓸 파일")
@@ -222,6 +256,9 @@ def main() -> None:
     p.add_argument("--days", type=int, default=7, help="최근 며칠(기본 7)")
     p.add_argument("--recent", type=int, default=20, help="최근 기록 몇 건을 함께 볼지(기본 20)")
     p.set_defaults(func=_usage)
+    p = sub.add_parser("feedback", help="/개선사항으로 받은 글 보기")
+    p.add_argument("--limit", type=int, default=30, help="최근 몇 건(기본 30)")
+    p.set_defaults(func=_feedback)
     p = sub.add_parser("announce", help="봇을 쓰는 채널에 공지 보내기(배포 전·후 알림)")
     p.add_argument("text")
     p.add_argument("--channel", type=int, action="append", default=[], help="보낼 채널 ID(여러 번 가능)")

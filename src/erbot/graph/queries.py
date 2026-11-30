@@ -6,6 +6,8 @@
 import re
 from dataclasses import dataclass, field
 
+from erbot.graph.bm25 import BM25Index
+from erbot.graph.morph import MorphAnalyzer
 from erbot.graph.store import GraphStore, vector_literal
 
 COMPLETED_GRADES = ["Epic", "Legend", "Mythic"]   # 완성 장비로 볼 등급
@@ -54,6 +56,9 @@ def _doc(row) -> DocRow:
 class GraphQueries:
     def __init__(self, store: GraphStore) -> None:
         self.store = store
+        self._bm25_index: BM25Index | None = None
+        self._bm25_sig: tuple | None = None
+        self._analyzer: MorphAnalyzer | None = None
 
     # --- 문서 --------------------------------------------------------------
     def docs(self, doc_ids: list[str]) -> dict[str, DocRow]:
@@ -96,7 +101,64 @@ class GraphQueries:
             out.append(d)
         return out
 
+    # --- BM25 키워드 검색(graph/bm25.py, 형태소 분석 graph/morph.py) ---------
+    def analyzer(self) -> MorphAnalyzer:
+        if self._analyzer is None:
+            rows = self.store.conn.execute(
+                "SELECT value FROM erbot_data.gd_l10n WHERE key LIKE 'Character/Name/%%' OR key LIKE 'Item/Name/%%'"
+                " OR key LIKE 'Trait/Name/%%' OR key LIKE 'Skill/Group/Name/%%'").fetchall()
+            self._analyzer = MorphAnalyzer([r[0] for r in rows])
+        return self._analyzer
+
+    def _bm25(self) -> BM25Index:
+        """문서가 바뀌면(문서 수·최신 패치 번호) 다시 색인합니다. 문서 토큰은 change_doc.bm25_tokens에 저장해 두고,
+        비었거나 토크나이저 버전(사용자 사전 해시)이 다르면 그 문서만 다시 분석합니다."""
+        sig = tuple(self.store.conn.execute("SELECT count(*), max(patch_seq) FROM public.change_doc").fetchone())
+        if self._bm25_index is not None and self._bm25_sig == sig:
+            return self._bm25_index
+        an = self.analyzer()
+        # 그래프를 다시 만들지 않은 DB에도 토큰 칸이 있도록(store.SCHEMA와 같은 문장)
+        self.store.conn.execute("ALTER TABLE public.change_doc ADD COLUMN IF NOT EXISTS bm25_tokens text")
+        rows = self.store.conn.execute("SELECT doc_id, search_text, bm25_tokens, patch_seq, entity_type, buff, nerf,"
+                                       " mode FROM public.change_doc").fetchall()
+        prefix = an.version + "|"
+        index_rows, updates = [], []
+        for doc_id, text, stored, *meta in rows:
+            if stored and stored.startswith(prefix):
+                toks = stored[len(prefix):].split()
+            else:
+                toks = an.doc_tokens(text or "")
+                updates.append((prefix + " ".join(toks), doc_id))
+            index_rows.append((doc_id, toks, *meta))
+        if updates:
+            with self.store.conn.cursor() as cur:
+                cur.executemany("UPDATE public.change_doc SET bm25_tokens = %s WHERE doc_id = %s", updates)
+        self._bm25_index, self._bm25_sig = BM25Index(index_rows), sig
+        return self._bm25_index
+
+    def bm25_search(self, query: str, k: int = 40, *, since_seq: int | None = None, until_seq: int | None = None,
+                    entity_type: str | None = None, direction: str | None = None,
+                    include_modes: bool = False) -> list[DocRow]:
+        def keep(meta: tuple) -> bool:
+            seq, etype, buff, nerf, mode = meta
+            return ((not since_seq or seq >= since_seq) and (not until_seq or seq <= until_seq)
+                    and (not entity_type or etype == entity_type)
+                    and (direction != "buff" or buff > nerf) and (direction != "nerf" or nerf > buff)
+                    and (include_modes or mode == ""))
+
+        index = self._bm25()
+        hits = index.search(self.analyzer().query_tokens(query), k, keep)
+        docs = self.docs([d for d, _ in hits])
+        out = []
+        for doc_id, score in hits:
+            if doc_id in docs:
+                d = docs[doc_id]
+                d.score = score
+                out.append(d)
+        return out
+
     def keyword_search(self, tokens: list[str], k: int = 40, **filters) -> list[DocRow]:
+        """예전 키워드 검색(토큰이 들어 있는 개수로 순위). 평가에서 BM25와 비교하려고 남겨 둡니다."""
         if not tokens:
             return []
         where, params = self._filters(**filters)

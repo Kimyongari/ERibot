@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS public.change_doc (
     content_hash  text NOT NULL,
     embedding     vector({EMBED_DIM})
 );
+-- BM25 토큰(형태소 분석 결과, '토크나이저버전|토큰 토큰 ...'). 사전이 바뀌면 다시 계산(graph/queries.py)
+ALTER TABLE public.change_doc ADD COLUMN IF NOT EXISTS bm25_tokens text;
 CREATE INDEX IF NOT EXISTS change_doc_seq ON public.change_doc(patch_seq);
 CREATE INDEX IF NOT EXISTS change_doc_node ON public.change_doc(node_key);
 CREATE INDEX IF NOT EXISTS change_doc_hnsw ON public.change_doc USING hnsw (embedding vector_cosine_ops);

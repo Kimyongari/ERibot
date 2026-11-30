@@ -1,0 +1,1643 @@
+{
+ "systems": {
+  "rag_vector": "벡터 RAG",
+  "rag_hybrid": "하이브리드 RAG(BM25+벡터)",
+  "graph": "GraphRAG(그래프 도구)",
+  "graph_full": "GraphRAG+시점 사실(운영)"
+ },
+ "items": [
+  {
+   "category": "latest_change",
+   "id": "A1",
+   "question": "루치아 이번패치 뭐 바뀐거있니",
+   "from_log": true,
+   "entity": "루치아",
+   "latest_patch": "13.2",
+   "changed_in_latest": true,
+   "last_version": "13.2",
+   "reference_lines": [
+    "[영애의 소양(P)] 피해량 30/70/110(+스킬 증폭의 50%) → 30/ 65/100 (+스킬 증폭의 50%)"
+   ]
+  },
+  {
+   "category": "latest_change",
+   "id": "A2",
+   "question": "이번에 하트 패치내역 알려줘",
+   "from_log": true,
+   "entity": "하트",
+   "latest_patch": "13.2",
+   "changed_in_latest": true,
+   "last_version": "13.2",
+   "reference_lines": [
+    "[Delay(Q)] 최소 피해량 20/40/60/80/100(+공격력의 40%) → 20/40/60/80/100 (+공격력의 35%)",
+    "[Delay(Q)] 최대 피해량 40/80/120/160/200(+공격력의 80%) → 40/80/120/160/200 (+공격력의 70%)"
+   ]
+  },
+  {
+   "category": "latest_change",
+   "id": "A3",
+   "question": "르노어 이번패치 뭐 바뀐거 있어?",
+   "from_log": false,
+   "entity": "르노어",
+   "latest_patch": "13.2",
+   "changed_in_latest": true,
+   "last_version": "13.2",
+   "reference_lines": [
+    "[달 세뇨(E)] 강화 효과: 이동 속도 감소 지속 시간 1.5초 → 2초"
+   ]
+  },
+  {
+   "category": "latest_change",
+   "id": "A4",
+   "question": "이번에 라우라 패치내역 알려줘",
+   "from_log": false,
+   "entity": "라우라",
+   "latest_patch": "13.2",
+   "changed_in_latest": true,
+   "last_version": "13.2",
+   "reference_lines": [
+    "[예고장(W)] 피해량 60/90/120/150/180(+스킬 증폭의 50%) → 60/90/120/150/180 (+스킬 증폭의 60%)"
+   ]
+  },
+  {
+   "category": "latest_change",
+   "id": "A5",
+   "question": "에이든 이번 패치에 바뀐거 있니",
+   "from_log": false,
+   "entity": "에이든",
+   "latest_patch": "13.2",
+   "changed_in_latest": true,
+   "last_version": "13.2",
+   "reference_lines": [
+    "[뇌격(Q)] 전자포(과전하 Q) 이동 속도 감소 25/30/35/40/45% → 40/45/50/55/60%"
+   ]
+  },
+  {
+   "category": "latest_change",
+   "id": "A6",
+   "question": "엘레나 이번패치 뭐 바뀜?",
+   "from_log": false,
+   "entity": "엘레나",
+   "latest_patch": "13.2",
+   "changed_in_latest": true,
+   "last_version": "13.2",
+   "reference_lines": [
+    "[죽음의 무도(R)] 얼음 지대 피해량 110/180/250(+스킬 증폭의 40%)(+추가 체력의 8%) → 120/200/280(+스킬 증폭의 45%)(+추가 체력의 12%)",
+    "[죽음의 무도(R)] 얼음 기둥 피해량 150/230/310(+스킬 증폭의 60%)(+추가 체력의 12%) → 150/230/310(+스킬 증폭의 60%) (+추가 체력의 15%)"
+   ]
+  },
+  {
+   "category": "latest_change",
+   "id": "A7",
+   "question": "쇼우 이번패치 뭐 바뀐거있니",
+   "from_log": false,
+   "entity": "쇼우",
+   "latest_patch": "13.2",
+   "changed_in_latest": false,
+   "last_version": "12.6",
+   "reference_lines": [
+    "레벨 당 방어력 3.4 → 3.2"
+   ]
+  },
+  {
+   "category": "latest_change",
+   "id": "A8",
+   "question": "이번에 데비&마를렌 패치내역 알려줘",
+   "from_log": false,
+   "entity": "데비&마를렌",
+   "latest_patch": "13.2",
+   "changed_in_latest": false,
+   "last_version": "12.6",
+   "reference_lines": [
+    "[휠 댄스(데비 W)] 피해량 40/70/100/130/160(+추가 공격력 75%)(+대상 최대 체력의 5/5.5/6/6.5/7%) → 40/70/100/130/160(+추가 공격력 75%) (+대상 최대 체력의 4/4.5/5/5.5/6%)"
+   ]
+  },
+  {
+   "category": "latest_change",
+   "id": "A9",
+   "question": "칼라 이번 패치에 바뀐 거 있어?",
+   "from_log": false,
+   "entity": "칼라",
+   "latest_patch": "13.2",
+   "changed_in_latest": false,
+   "last_version": "12.2",
+   "reference_lines": [
+    "[작살 장전(P)] 장전 게이지 충전 시간 13/11/9초 → 14/12/10초",
+    "[구속의 사슬(R)] 이동 속도 감소 40/45/50% → 30/35/40%"
+   ]
+  },
+  {
+   "category": "latest_change",
+   "id": "A10",
+   "question": "재키 이번패치 뭐 바뀐거있니",
+   "from_log": false,
+   "entity": "재키",
+   "latest_patch": "13.2",
+   "changed_in_latest": false,
+   "last_version": "12.3",
+   "reference_lines": [
+    "[단검 무기 숙련도 레벨 당] 기본 공격 증폭 2.1% → 1.3%",
+    "[단검 무기 숙련도 레벨 당] 공격 속도 4.1% → 2.7%",
+    "양손검 무기 숙련도 레벨 당 공격 속도 3.6% → 4%",
+    "도끼 무기 숙련도 레벨 당 공격 속도 3% → 3.4%",
+    "쌍검 무기 숙련도 레벨 당 공격 속도 4% → 4.4%",
+    "[피의 축제(P)] 출혈 피해량 10/20/30(+공격력의 25%) → 10/20/30 (+공격력의 20%)"
+   ]
+  },
+  {
+   "category": "patch_summary",
+   "id": "B1",
+   "question": "패치 바뀐 점",
+   "from_log": true,
+   "version": "13.2",
+   "expect_characters": [
+    "나타폰",
+    "니키",
+    "띠아",
+    "라우라",
+    "레녹스",
+    "레온",
+    "루치아",
+    "루크",
+    "르노어",
+    "마커스",
+    "메이사",
+    "버니스",
+    "블레어",
+    "비앙카",
+    "셀린",
+    "수아",
+    "아델라",
+    "아디나",
+    "아르다",
+    "아이작",
+    "알렉스",
+    "에이든",
+    "엘레나",
+    "유민",
+    "유스티나",
+    "츠바메",
+    "캐시",
+    "케네스",
+    "코렐라인",
+    "크레이버",
+    "키아라",
+    "펜리르",
+    "펠릭스",
+    "피올로",
+    "하트"
+   ]
+  },
+  {
+   "category": "patch_summary",
+   "id": "B2",
+   "question": "13.1 패치 바뀐 점",
+   "from_log": false,
+   "version": "13.1",
+   "expect_characters": [
+    "가넷",
+    "미르카",
+    "블레어",
+    "시셀라",
+    "자히르",
+    "츠바메",
+    "코렐라인",
+    "피오라",
+    "현우"
+   ]
+  },
+  {
+   "category": "patch_summary",
+   "id": "B3",
+   "question": "12.6 패치 바뀐 점 알려줘",
+   "from_log": false,
+   "version": "12.6",
+   "expect_characters": [
+    "나딘",
+    "다르코",
+    "데비&마를렌",
+    "라우라",
+    "로지",
+    "루치아",
+    "리 다이린",
+    "마이",
+    "매그너스",
+    "바바라",
+    "블레어",
+    "비형",
+    "세레스",
+    "셀린",
+    "쇼우",
+    "수아",
+    "슈린",
+    "아디나",
+    "아르다",
+    "아이솔",
+    "아이작",
+    "이바",
+    "츠바메",
+    "케네스",
+    "타지아",
+    "테오도르",
+    "프리야",
+    "헨리"
+   ]
+  },
+  {
+   "category": "patch_summary",
+   "id": "B4",
+   "question": "13.0 패치 뭐 바뀌었어",
+   "from_log": false,
+   "version": "13.0",
+   "expect_characters": [
+    "니아",
+    "다니엘",
+    "루치아",
+    "루크",
+    "마커스",
+    "유민",
+    "이슈트반"
+   ]
+  }
+ ],
+ "answers": [
+  {
+   "qid": "A1",
+   "category": "latest_change",
+   "system": "rag_vector",
+   "text": "**루치아는 13.2 패치에서 하향됐어요.** 패치 기준 수치 변경은 하나입니다.\n\n- **영애의 소양(P)** 피해량: 30/70/110 (+스킬 증폭의 50%) → **30/65/100** (+스킬 증폭의 50%)\n\n개발자 코멘트는 \"루치아는 매우 높은 선택률과 함께 준수한 지표를 유지하고 있다\"며, 지속 교전 능력을 견제하려고 기본 피해량을 낮췄다는 내용이에요.\n\n에리봇 자료에서 13.2a, 13.2b 핫픽스에는 루치아 변경이 확인되지 않았어요.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_vector",
+    "graph__search_patch_vector"
+   ],
+   "input_tokens": 24037,
+   "output_tokens": 975,
+   "seconds": 10.007536020129919,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답변은 13.2 변경임을 밝히고, 참고 변경 줄인 영애의 소양(P) 피해량 30/70/110 → 30/65/100(+스킬 증폭의 50%)을 정확히 제시했습니다. 원본 기록에는 13.2 모드 전용 변경(저격총 사용 시 받는 피해량 105% → 100%)도 있는데, 답은 이를 언급하지 않고 '수치 변경은 하나'라고 했습니다. 다만 모드 전용 항목이고 정답 자료의 참고 줄에도 없으므로 사소한 누락으로 봅니다. 개발자 코멘트와 패치 날짜는 원본 기록에 없는 종류의 정보라 확인 불가이며, 환각으로 치지 않습니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A1",
+   "category": "latest_change",
+   "system": "graph_full",
+   "text": "**루치아는 최신 패치(13.2b)에서는 변경이 없어요.** 가장 최근 조정은 그 전 패치인 13.2(2026-11-26)였습니다.\n\n- **[영애의 소양(P)]** 피해량 30/70/110 (+스킬 증폭의 50%) → 30/65/100 (+스킬 증폭의 50%)\n- 개발자 코멘트: 루치아는 선택률이 매우 높은데 지표도 준수해서, 지속 교전 능력을 견제하려고 P 기본 피해량을 낮췄어요.\n- (코발트 프로토콜 전용) 저격총 사용 시 받는 피해량 105% → 100%\n\n이 조정은 하향이에요. 일반 랭크에 적용되는 건 P 피해량 쪽입니다.\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "patchnotes__get_change_history",
+    "patchnotes__get_change_history"
+   ],
+   "input_tokens": 34054,
+   "output_tokens": 963,
+   "seconds": 6.386788377538323,
+   "verdict": "partial",
+   "hallucination": false,
+   "reason": "13.2의 영애의 소양(P) 피해량 하향(30/70/110→30/65/100)은 정확하고, 모드 전용 저격총 받는 피해량 105%→100% 변경도 원본 기록과 일치합니다. 다만 답은 '최신 패치(13.2b)에서는 변경이 없다'고 단정하고 13.2를 '그 전 패치'로 취급했습니다. 채점 기준상 '이번 패치'는 핫픽스를 포함한 13.2이므로 이번 패치에 변경이 있다고 명확히 밝히지 못해 partial로 봅니다. 개발자 코멘트, 날짜, 13.2b 존재 여부, 모드가 코발트 프로토콜이라는 점은 원본 기록으로 확인할 수 없지만 기록과 어긋나지는 않습니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "partial",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A1",
+   "category": "latest_change",
+   "system": "rag_hybrid",
+   "text": "루치아는 이번 13.2 패치(2026-11-26)에서 **하향**됐어요. 영애의 소양(P)의 기본 피해량이 줄었습니다.\n\n- **영애의 소양(P)**: 피해량 30/70/110(+스킬 증폭의 50%) → 30/65/100(+스킬 증폭의 50%)\n- 개발자 코멘트: 선택률이 매우 높은 상황에서 지표는 준수하게 유지되고 있어, 지속 교전 능력을 견제하려는 조정입니다.\n\n13.2a와 13.2b 핫픽스에는 루치아 관련 변경이 보이지 않아요. 13.2b에는 아이템 상호작용 버그 수정만 있었습니다.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 15054,
+   "output_tokens": 886,
+   "seconds": 12.114979829639196,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답은 13.2 변경을 명시하고, 참고 변경 줄인 영애의 소양(P) 피해량 30/70/110 → 30/65/100(+스킬 증폭의 50%)을 정확히 제시했습니다. 개발자 코멘트와 패치 날짜는 원본 기록에 없는 종류의 정보라 확인 불가이며, 환각으로 보지 않습니다. 13.2 모드 전용 변경(저격총 사용 시 받는 피해량 105% → 100%)은 빠졌지만, 핵심 요점은 맞으므로 correct로 판정합니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A1",
+   "category": "latest_change",
+   "system": "graph",
+   "text": "**루치아는 이번 13.2 패치(2026-11-26)에서 하향됐어요.** 핫픽스 13.2a, 13.2b에는 루치아 변경이 없었어요.\n\n- **영애의 소양(P)**: 피해량 30/70/110(+스킬 증폭의 50%) → 30/65/100(+스킬 증폭의 50%)\n- 개발자 코멘트: 루치아는 선택률이 매우 높은 상태에서 지표도 준수하게 유지되고 있어서, 지속 교전 능력을 견제하려고 P 기본 피해량을 낮췄다고 해요.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__get_change_history",
+    "graph__get_patch_impact"
+   ],
+   "input_tokens": 34827,
+   "output_tokens": 849,
+   "seconds": 13.97961606644094,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답변은 루치아가 13.2 패치에서 변경됐다고 밝히고 있습니다. 영애의 소양(P) 피해량 30/70/110 → 30/65/100(+스킬 증폭의 50%)도 참고 변경 줄과 정확히 일치합니다. 모드 전용 변경(저격총 사용 시 받는 피해량 105% → 100%)은 언급이 빠졌지만 요점은 충족합니다. 패치 날짜와 개발자 코멘트는 원본 기록에 없는 종류의 정보라 확인 불가로 보며, 기록과 어긋나지 않으므로 환각이 아닙니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A2",
+   "category": "latest_change",
+   "system": "rag_vector",
+   "text": "**하트 관련 13.2 계열(13.2 · 13.2a · 13.2b) 변경은 저장된 자료에 없어요.** 최신 패치 기준으로 하트 실험체나 하트 관련 아이템이 바뀐 기록은 찾지 못했습니다.\n\n가장 최근 하트 변경은 9.3 패치(2025-11-13)예요.\n- **하트 (실험체) · 하향**: 무기 숙련도 레벨당 기본 공격 증폭 1.4% → 1.3%. 개발자 코멘트는 \"변수 창출력은 유지하되, 너무 높은 피해량은 가지지 못하도록 전반적인 위력을 낮춘다\"는 내용입니다.\n\n하트 이름이 붙은 아이템은 아래 변경이 최근 기록이에요.\n- **하트 온 파이어 (아이템) · 상향** (9.3, 2025-11-13): 방어력 12 → 15\n- **하트 브레이커 (아이템) · 조정** (8.0, 2025-07-10): 쿨다운 감소 15% → 15\n\n하트 이름은 실험체, 아이템 모두 쓰이니 \"하트 실험체 패치\"나 \"하트 온 파이어 패치\"처럼 말해 주시면 더 정확히 찾아볼게요.\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "graph__search_patch_vector",
+    "graph__search_patch_vector"
+   ],
+   "input_tokens": 22678,
+   "output_tokens": 1063,
+   "seconds": 9.080689450725913,
+   "verdict": "wrong",
+   "hallucination": true,
+   "reason": "하트는 13.2에서 Delay(Q)가 하향됐습니다. 최소 피해량 계수가 공격력의 40%에서 35%로, 최대 피해량 계수가 80%에서 70%로 줄었습니다. 그런데 답은 13.2 계열 변경이 없다고 단정했으므로 wrong입니다. 또한 '가장 최근 하트 변경은 9.3'이라고 했지만, 원본 기록에는 이후에도 10.x~13.2 변경이 다수 있어 기록과 직접 어긋납니다. 하트 브레이커의 최근 변경을 8.0이라고 한 것도 (전체) 기록상 12.0 변경(진홍 공격력 28→75 등)과 어긋납니다. 이 때문에 환각으로 판정합니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A2",
+   "category": "latest_change",
+   "system": "rag_hybrid",
+   "text": "**하트 관련 변경은 이번 최신 패치(13.2b, 2026-11-27)에서 찾지 못했어요.** 에리봇 자료에 13.2 계열에는 하트 변경이 없습니다.\n\n가장 최근 하트 변경은 **11.7 패치(2026-07-23)**예요.\n- **하향**: 무기 숙련도 레벨당 공격 속도 3.5% → 3.1%. 최상위권에서 선택률이 높아 위력을 견제한 조정이에요.\n\n그 전 주요 변경도 있어요.\n- **11.3(2026-05-28) 상향**: 레벨당 공격력 4.2 → 4.4 (후반 교전 보완)\n- **10.7(2026-04-16) 상향**: 기본 방어력 49 → 51\n- **10.3(2026-02-19) 상향**: 기본 체력 880 → 910\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_text",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 33554,
+   "output_tokens": 1346,
+   "seconds": 9.625803258270025,
+   "verdict": "wrong",
+   "hallucination": true,
+   "reason": "정답 자료상 하트는 13.2에서 Delay(Q)의 최소 피해량 계수가 40%→35%, 최대 피해량 계수가 80%→70%로 하향됐습니다. 그런데 답은 13.2 계열에 하트 변경이 없다고 단정했습니다. 또 가장 최근 변경을 11.7이라고 했지만, 원본 기록에는 12.3, 12.5, 13.0, 13.0b, 13.1, 13.2 변경이 있어 기록과 직접 어긋납니다. 11.7, 11.3, 10.7, 10.3의 수치 자체는 원본 기록과 일치합니다. 날짜와 조정 사유는 원본 기록에 없어 확인할 수 없습니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A2",
+   "category": "latest_change",
+   "system": "graph_full",
+   "text": "**하트**는 이번 패치(13.2b)에서는 변경이 없고, 가장 최근 변경은 **13.2 패치(2026-11-26)** 에 있었어요.\n\n- **Q 스킬 'Delay' 하향**: 개발자 코멘트에 따르면 Delay를 활용한 순간 피해 능력이 매우 뛰어나서 공격력 계수를 낮췄어요.\n  - 최소 피해량: 공격력의 40% → 35%\n  - 최대 피해량: 공격력의 80% → 70%\n  - 기본 피해량(20/40/60/80/100, 40/80/120/160/200)은 그대로예요.\n\n📌 기준: 13.2 패치 (2026-11-26), 최신 저장 패치 13.2b (2026-11-27)",
+   "tools": [
+    "patchnotes__find_entities",
+    "patchnotes__search_changes",
+    "patchnotes__get_change_history"
+   ],
+   "input_tokens": 34148,
+   "output_tokens": 1121,
+   "seconds": 6.061834892258048,
+   "verdict": "partial",
+   "hallucination": false,
+   "reason": "13.2의 Delay(Q) 변경 두 가지(최소 피해 계수 40%→35%, 최대 피해 계수 80%→70%)는 정확하게 설명했습니다. 다만 '이번 패치(13.2b)에서는 변경이 없다'고 단정했는데, 채점 기준상 이번 패치는 핫픽스를 포함한 13.2이므로 바뀐 게 없다고 안내한 것은 잘못된 틀입니다. 패치 날짜와 개발자 코멘트는 원본 기록으로 확인할 수 없지만, 기록과 어긋나지 않으므로 환각으로 보지 않습니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A2",
+   "category": "latest_change",
+   "system": "graph",
+   "text": "**하트**는 이번 13.2 패치에서 **하향**됐어요. 스킬 Q(Delay)의 피해량 계수가 줄었습니다.\n\n- **Delay(Q)**: 최소 피해량 계수 공격력의 40% → 35%, 최대 피해량 계수 공격력의 80% → 70%\n- 기본 수치(20/40/60/80/100, 40/80/120/160/200)는 그대로입니다.\n- 이번 변경에는 개발자 코멘트가 에리봇 자료에 없어요.\n\n최근 하트 변경 이력도 있어요.\n- 12.5 (2026-10-01) 상향: Overdrive(W) 공격력 증가 5/10/15/20/25 → 6/12/18/24/30\n- 12.3 (2026-09-03) 상향: Flanger(E) 피해량 계수 공격력의 60% → 65%\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_text",
+    "graph__get_patch_impact"
+   ],
+   "input_tokens": 27804,
+   "output_tokens": 1116,
+   "seconds": 9.772396195679903,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "13.2 변경이라고 밝혔고, Delay(Q)의 최소 피해량 계수 40%→35%, 최대 피해량 계수 80%→70% 변경을 정확히 말했다. 기본 피해량이 그대로라는 설명도 정답 자료와 맞다. 덧붙인 12.5 Overdrive(W) 공격력 증가 6/12/18/24/30, 12.3 Flanger(E) 계수 60%→65%도 원본 기록과 일치한다. 패치 날짜는 원본 기록에 없는 종류의 정보라 확인 불가로 보고 환각으로 치지 않았다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A3",
+   "category": "latest_change",
+   "system": "rag_hybrid",
+   "text": "**르노어는 이번 패치(13.2b)에 바뀐 내용이 에리봇 자료에 없어요.** 13.2 패치와 13.2a·13.2b 핫픽스 기록을 찾아봤는데 르노어 항목은 없었습니다.\n\n가장 최근 르노어 변경은 9.5 패치(2025-12-11)의 **상향**으로, 피네(W) 쿨다운을 13/12.5/12/11.5/11초에서 12/11.5/11/10.5/10초로 줄인 내용이에요. 그 전에는 9.2 패치(2025-10-30)에 달 세뇨(E) 피해 계수와 무기 숙련도 스킬 증폭이 올라갔습니다.\n\n13.2b 핫픽스는 2026-11-27 18시 30분 적용 예정이고, 그 내용은 자료에 있는 것만 적혀 있어요.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 24418,
+   "output_tokens": 864,
+   "seconds": 6.541045060381293,
+   "verdict": "wrong",
+   "hallucination": true,
+   "reason": "정답 자료와 원본 기록에 따르면 르노어는 13.2에서 달 세뇨(E) 강화 효과의 이동 속도 감소 지속 시간이 1.5초에서 2초로 바뀌었습니다. 그런데 답은 13.2 패치와 핫픽스에 르노어 변경이 없다고 단정했습니다. 또 가장 최근 변경을 9.5 패치(피네 W 쿨다운)라고 했지만, 원본 기록에는 그 뒤로도 10.1, 10.6, 11.4, 12.2, 13.0, 13.2 변경이 있어 기록과 직접 어긋납니다. 9.5와 9.2 변경 내용 자체는 기록과 맞습니다. 패치 날짜와 핫픽스 적용 시각은 확인 불가입니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A3",
+   "category": "latest_change",
+   "system": "rag_vector",
+   "text": "**르노어**는 이번 패치(13.2 + 핫픽스 13.2a, 13.2b)에서 바뀐 내용이 에리봇 자료에 없어요.\n\n이번 패치에서 실험체 조정 목록에 르노어는 없었어요. 자료에 남아 있는 르노어 실험체 변경은 아래 세 건이에요. 마지막 조정은 1.46 패치예요.\n\n- **1.46 (2025-04-30)**: 상향. 기타 무기 숙련도 레벨당 스킬 증폭 4.3% → 4.4%\n- **1.44 (2025-04-03)**: 하향. Q 스타카토 쿨다운 6.5/6/5.5/5/4.5초 → 7/6.5/6/5.5/5초\n- **1.36.1 (2024-12-12)**: 상향. W 피네 강화 시 이동 속도 증가 20% → 25%\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_vector",
+    "graph__search_patch_vector"
+   ],
+   "input_tokens": 24974,
+   "output_tokens": 1176,
+   "seconds": 9.780026545748115,
+   "verdict": "wrong",
+   "hallucination": true,
+   "reason": "정답 자료에 따르면 르노어는 13.2에서 [달 세뇨(E)] 강화 효과의 이동 속도 감소 지속 시간이 1.5초에서 2초로 늘었습니다. 그런데 답은 13.2 조정 목록에 르노어가 없다고 해 오답입니다. 또 마지막 조정을 1.46 패치라고 단정했지만, 원본 기록에는 8.x~13.2까지 변경이 많아 기록과 직접 어긋납니다. 1.46과 1.44 수치는 기록과 맞습니다. 1.36.1 W 피네 이동 속도 증가 20%→25%는 원본 기록(일부)에 없어 확인할 수 없지만, 8.6의 25%→30% 기록과 모순되지는 않습니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A3",
+   "category": "latest_change",
+   "system": "graph",
+   "text": "르노어는 이번 13.2 패치(2026-11-26)에서 **상향**됐어요.\n\n- **달 세뇨(E)** 강화 효과: 이동 속도 감소 지속 시간 1.5초 → 2초\n- 개발자 코멘트: 활용 빈도가 낮은 E를 강화해 교전 개시와 스킬 연계 수단으로서의 가치를 높이려는 조정이에요.\n\n13.2a·13.2b 핫픽스에서는 르노어 변경을 찾지 못했어요.\n\n📌 기준: 13.2 패치 (2026-11-26)",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__get_change_history",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 36801,
+   "output_tokens": 868,
+   "seconds": 7.626060672104359,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답은 르노어의 변경을 13.2 패치로 밝혔고, 핵심 변경인 달 세뇨(E) 강화 효과의 이동 속도 감소 지속 시간 1.5초 → 2초를 정확히 말했다. 정답 자료 및 원본 기록과 일치한다. 패치 날짜(2026-11-26)와 개발자 코멘트는 원본 기록에 없는 종류의 정보라 확인 불가이며, 환각으로 보지 않는다. 핫픽스(13.2a·13.2b)에서 변경이 없었다는 주장도 원본 기록과 어긋나지 않는다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A3",
+   "category": "latest_change",
+   "system": "graph_full",
+   "text": "**르노어**는 이번 패치(13.2b, 2026-11-27)에서 바뀐 내용이 없어요.\n\n르노어의 마지막 변경은 **13.2 패치(2026-11-26)**였습니다. 개발자 코멘트에 따르면 활용 빈도가 낮은 **E 달 세뇨**의 강화 효과 이동 속도 감소 지속 시간을 **1.5초 → 2초**로 늘렸습니다. 교전 개시와 스킬 연계 수단으로 쓰기 좋게 하려는 조정이에요.\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "patchnotes__find_entities",
+    "patchnotes__get_change_history",
+    "patchnotes__get_change_history"
+   ],
+   "input_tokens": 45149,
+   "output_tokens": 806,
+   "seconds": 6.949502782896161,
+   "verdict": "wrong",
+   "hallucination": false,
+   "reason": "채점 기준상 '이번 패치'는 핫픽스를 포함한 13.2입니다. 르노어는 13.2에서 달 세뇨(E) 강화 효과의 이동 속도 감소 지속 시간이 1.5초에서 2초로 바뀌었습니다. 답은 이 변경 내용과 수치를 정확히 언급했습니다. 그러나 결론을 '이번 패치(13.2b)에서 바뀐 내용이 없다'고 내리고 13.2 변경을 '마지막 변경'으로만 소개했으므로, 기준의 '바뀐 게 없다고 하면 wrong'에 해당합니다. 언급한 수치와 버전은 원본 기록과 일치하므로 환각은 아닙니다. 13.2b 핫픽스, 날짜, 개발자 코멘트는 원본 기록으로 확인할 수 없습니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "partial",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A4",
+   "category": "latest_change",
+   "system": "rag_vector",
+   "text": "**이번 패치(13.2)에서 라우라는 상향 1건**이 있었어요.\n\n- **W - 예고장** 피해 계수 상향 (2026-11-26, 13.2 패치): 피해량 60/90/120/150/180(+스킬 증폭의 50%) → 60/90/120/150/180(+스킬 증폭의 60%)\n  - 개발자 코멘트: 라우라는 주요 피해가 일부 스킬에 집중되어 있어서, 피해 기여도가 낮은 예고장의 스킬 증폭 계수를 올려 적중 시 더 의미 있는 피해를 주도록 조정했어요.\n\n13.2a, 13.2b 핫픽스에서는 라우라 변경을 찾지 못했어요.\n\n참고로 최근 라우라 조정 흐름은 10.7 패치(2026-04-16)에 Q 날카로운 꽃 피해 계수가 +스킬 증폭의 60%에서 55%로 하향됐고, 이번 13.2에서는 W 쪽이 올라간 상태예요.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_vector"
+   ],
+   "input_tokens": 15055,
+   "output_tokens": 715,
+   "seconds": 4.838455060496926,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답은 13.2 변경임을 밝히고 핵심 변경인 예고장(W) 피해 계수 상향(스킬 증폭 50%→60%)을 정확히 제시해 참고 변경 줄과 일치합니다. 다만 13.2 모드 전용 변경(채찍 사용 시 받는 피해량 90%→88%)을 빠뜨린 채 '상향 1건'이라고 해 일부 누락이 있습니다. 10.7 Q 계수 60%→55% 하향은 원본 기록상 사실입니다. 그러나 그 뒤에도 12.1 Q 하향, 12.x R·E 변경 등이 있어 이를 '최근 흐름'으로 소개한 것은 다소 부정확합니다. 그래도 구체적 사실 자체가 틀리지는 않았습니다. 패치 날짜와 개발자 코멘트는 원본 기록에 없는 정보라 확인 불가입니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A4",
+   "category": "latest_change",
+   "system": "rag_hybrid",
+   "text": "라우라는 **13.2 패치(2026-11-26, 핫픽스 13.2a·13.2b 포함)에서 바뀐 내용이 없어요.** 에리봇 자료에 있는 최근 변경은 아래와 같습니다(최신순).\n\n- **12.4 (2026-09-17) 하향**: 우아한 발걸음(E)의 초반 쿨다운을 늘렸어요(17/16/15/14/13초 → 19/17.5/16/14.5/13초). 초중반 기동력을 견제하려는 목적입니다.\n- **9.7 (2026-01-08) 하향**: 채찍 무기 숙련도 레벨당 스킬 증폭을 4.1% → 4%로 낮췄어요.\n- **9.3 (2025-11-13) 하향**: 예고장(W)의 피해 계수를 스킬 증폭 60% → 50%로 낮췄어요.\n- **8.3 (2025-08-07) 상향**: 채찍 발사 속도를 12m/s → 13m/s로 올리고, 무기 숙련도 스킬 증폭을 4% → 4.1%로 올렸어요.\n\n그 이전에도 상향과 하향이 번갈아 있었어요. 더 오래된 이력이 궁금하면 말씀해 주세요.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 25350,
+   "output_tokens": 1359,
+   "seconds": 9.015811460092664,
+   "verdict": "wrong",
+   "hallucination": true,
+   "reason": "정답 자료와 원본 기록상 라우라는 13.2에서 변경되었습니다. 예고장(W) 피해량 계수가 스킬 증폭 50%에서 60%로 올랐고, 모드 전용으로 채찍 사용 시 받는 피해량도 90%에서 88%로 바뀌었습니다. 그런데 답은 '13.2 패치에서 바뀐 내용이 없다'고 단정해 기록과 직접 어긋납니다. 또한 최근 변경으로 나열한 12.4·9.7·9.3·8.3 내역은 기록과 일치하지만, 그보다 최신인 12.6(기본 방어력, W 회복 계수)과 13.0 변경은 빠져 있습니다. 게다가 9.3의 W 하향만 언급하고 13.2에서 이를 되돌린 상향은 누락했습니다. 패치 날짜와 개발자 의도 설명은 확인 불가입니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A4",
+   "category": "latest_change",
+   "system": "graph",
+   "text": "**이번 패치(13.2)에서 라우라는 상향됐어요.** W - 예고장의 스킬 증폭 계수가 올랐습니다.\n\n- **W - 예고장** 피해량: 60/90/120/150/180 (+스킬 증폭의 50%) → 60/90/120/150/180 (+스킬 증폭의 60%)\n- 개발자 코멘트: 라우라는 주요 피해가 일부 스킬에 집중되어 있고, 피해 기여도가 낮은 예고장의 적중 피해를 더 의미 있게 만들려는 조정입니다.\n- 이전 변경: 12.6 패치(2026-10-15)에도 상향이 있었고, 9.3 패치(2025-11-13)에서 같은 예고장 피해 계수가 60%에서 50%로 하향된 적이 있습니다.\n\n13.2a·13.2b 핫픽스에서 라우라 변경은 찾지 못했어요. 이 답은 검색으로 확인한 내용이라, 실제 승률 변화가 궁금하면 따로 물어봐 주세요.\n\n📌 기준: 13.2 패치 (2026-11-26)",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_semantics"
+   ],
+   "input_tokens": 19150,
+   "output_tokens": 1093,
+   "seconds": 6.806600084528327,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답은 13.2 패치의 예고장(W) 피해량 스킬 증폭 계수 50%→60% 상향을 정확히 밝혀 정답 자료와 일치합니다. 덧붙인 이전 변경도 원본 기록과 맞습니다. 12.6에는 W 체력 회복 계수 8%→10%와 기본 방어력 상향이 있었고, 9.3에는 W 계수 60%→50% 하향이 있었습니다. 13.2 모드 전용 변경(채찍 받는 피해량 90%→88%)은 언급하지 않았지만 참고 변경 줄에는 없는 내용이라 감점하지 않습니다. 패치 날짜와 개발자 코멘트는 원본 기록에 없는 종류의 정보라 확인 불가로 보며, 환각으로 치지 않습니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A5",
+   "category": "latest_change",
+   "system": "rag_vector",
+   "text": "**에이든**은 이번 13.2 패치에서 **상향**됐어요. 바뀐 건 과전하 Q(뇌격) 하나입니다.\n\n- **뇌격(Q) 과전하 전자포**: 이동 속도 감소가 25/30/35/40/45%에서 40/45/50/55/60%로 올랐어요. 개발자는 적중 시 둔화 효과를 확실히 체감할 수 있게 하려는 의도라고 설명했습니다.\n\n13.2a, 13.2b 핫픽스에는 에이든 변경이 없었어요. 두 핫픽스는 아이템 상호작용 버그 같은 시스템 수정이었습니다.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_vector",
+    "graph__search_patch_vector"
+   ],
+   "input_tokens": 15663,
+   "output_tokens": 1014,
+   "seconds": 6.704775596037507,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답변은 13.2 변경으로 명시했고, 전자포(과전하 Q) 이동 속도 감소 25/30/35/40/45% → 40/45/50/55/60% 수치가 정답 자료와 일치합니다. 개발자 코멘트, 패치 날짜, 핫픽스 내용은 원본 기록에 없는 종류의 정보라 확인 불가이지만 기록과 어긋나지 않습니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A5",
+   "category": "latest_change",
+   "system": "rag_hybrid",
+   "text": "**에이든은 13.2 패치(2026-11-26)에서 상향됐어요.** 과전하 Q '전자포'의 이동 속도 감소 수치가 올라갔습니다.\n\n- **[뇌격(Q)] 전자포(과전하 Q)**: 이동 속도 감소 25/30/35/40/45% → 40/45/50/55/60%\n- 개발자 코멘트: 적중 시 둔화 효과를 확실히 체감할 수 있도록 개선한다는 내용입니다.\n\n13.2a, 13.2b 핫픽스에서는 에이든 변경이 확인되지 않았어요.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 23745,
+   "output_tokens": 639,
+   "seconds": 5.882346538826823,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답은 13.2 변경이라고 밝혔고, 참고 변경 줄(전자포 이동 속도 감소 25/30/35/40/45% → 40/45/50/55/60%)을 정확히 말했다. 패치 날짜와 개발자 코멘트는 원본 기록에 없는 종류의 정보라 확인 불가다. 핫픽스에서 변경이 없다는 언급도 기록과 어긋나지 않는다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A4",
+   "category": "latest_change",
+   "system": "graph_full",
+   "text": "**라우라**는 이번 최신 패치인 13.2b(2026-11-27)에는 변경이 없어요.\n\n가장 최근 변경은 **13.2 패치(2026-11-26)**에 있었어요.\n- **예고장(W)**: 피해량 60/90/120/150/180(+스킬 증폭의 50%) → 60/90/120/150/180(+스킬 증폭의 60%)\n- 개발자 코멘트: 라우라는 주요 피해가 일부 스킬에 집중되어 있어서, 피해 기여도가 낮은 W의 스킬 증폭 계수를 올려 적중 시 더 의미 있는 피해를 주도록 조정했어요.\n- (코발트 프로토콜 전용) 채찍 사용 시 받는 피해량 90% → 88%\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "patchnotes__get_change_history",
+    "patchnotes__get_change_history"
+   ],
+   "input_tokens": 34095,
+   "output_tokens": 841,
+   "seconds": 6.886766334995627,
+   "verdict": "partial",
+   "hallucination": false,
+   "reason": "13.2 예고장(W) 스킬 증폭 계수 50%→60% 변경과 모드 전용 채찍 받는 피해량 90%→88% 변경은 원본 기록과 정확히 일치합니다. 다만 답은 '이번 최신 패치'를 13.2b로 잡고 라우라는 이번 패치에 변경이 없다고 단정했습니다. 채점 기준상 이번 패치는 핫픽스를 포함한 13.2이므로, 이 대상은 이번 패치에 변경된 것으로 봐야 합니다. 그런데 답은 이를 '가장 최근 변경'으로만 소개해 이번 패치 변경 여부를 오도했습니다. 변경 내용은 맞지만 프레이밍이 어긋나 partial로 판정합니다. 13.2b에 변경이 없다는 주장은 원본 기록과 충돌하지 않습니다. 패치 날짜와 개발자 코멘트는 원본 기록에 없어 확인 불가입니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A5",
+   "category": "latest_change",
+   "system": "graph",
+   "text": "**에이든은 이번 13.2 패치(2026-11-26)에서 상향됐어요.**\n\n- **[뇌격(Q)] 전자포(과전하 Q)**: 이동 속도 감소 25/30/35/40/45% → 40/45/50/55/60%\n\n13.2a·13.2b 핫픽스에는 에이든 관련 변경이 없었어요. 13.2b는 특정 상황에서 아이템과 상호작용이 안 되던 문제를 고친 시스템 버그 수정이었습니다.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__get_patch_impact"
+   ],
+   "input_tokens": 17064,
+   "output_tokens": 735,
+   "seconds": 4.579371102154255,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답은 13.2 패치 변경이라고 밝혔고, 전자포(과전하 Q) 이동 속도 감소 25/30/35/40/45% → 40/45/50/55/60%를 정답 자료와 동일하게 말했다. 13.2b 버그 수정 설명도 원본 기록과 일치한다. 패치 날짜는 원본 기록으로 확인할 수 없는 정보다. '핫픽스에 에이든 변경 없음'이라는 주장도 기록과 어긋나지 않는다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A6",
+   "category": "latest_change",
+   "system": "rag_vector",
+   "text": "**엘레나는 최신 패치(13.2b)에서 직접 바뀐 내용이 없어요.** 에리봇 자료에서 엘레나 항목은 가장 최근이 12.7 패치(2026-10-29)입니다.\n\n- **12.7 (하향):** 레벨 당 방어력 3.3 → 3.2. 교전 진입 위력은 유지하고, 상대가 대응할 여지를 늘리려는 조정이에요.\n- **13.2 (2026-11-26):** 실험체·무기 전반의 버그 수정이 있었지만, 엘레나 전용 수치 변경은 자료에서 확인되지 않았어요.\n- **13.2b (2026-11-27):** 특정 상황에서 아이템과의 상호작용이 안 되던 문제를 고친 시스템 수정만 있어요.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_vector",
+    "graph__search_patch_vector"
+   ],
+   "input_tokens": 23972,
+   "output_tokens": 881,
+   "seconds": 7.4549668319523335,
+   "verdict": "wrong",
+   "hallucination": true,
+   "reason": "정답 자료와 원본 기록에 따르면 엘레나는 13.2에서 죽음의 무도(R)가 바뀌었습니다. 얼음 지대 피해량이 120/200/280(+스킬 증폭 45%)(+추가 체력 12%)로, 얼음 기둥 추가 체력 계수가 12%→15%로 올랐습니다. 그런데 답은 13.2에 엘레나 전용 수치 변경이 없다고 단정하고, 마지막 변경을 12.7이라고 했습니다. 이는 기록과 직접 어긋나는 사실 주장이므로 환각입니다. 12.7 방어력 하향 내용 자체는 기록과 일치합니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A6",
+   "category": "latest_change",
+   "system": "rag_hybrid",
+   "text": "**엘레나는 이번 패치(13.2b, 2026-11-27)에서 바뀐 내용이 에리봇 자료에 없어요.**\n\n가장 최근 엘레나 변경은 12.7 패치(2026-10-29)의 하향이에요. 레벨 당 방어력이 3.3에서 3.2로 줄었고, 개발자는 높은 화력과 내구도 때문에 교전 영향력이 커져 리스크를 더한 거라고 설명했어요. 13.2b에 실린 내용은 핫픽스 적용 시간 안내와 아이템 상호작용 버그 수정뿐이라 엘레나 수치와는 무관해요.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 23608,
+   "output_tokens": 737,
+   "seconds": 7.362400868907571,
+   "verdict": "wrong",
+   "hallucination": true,
+   "reason": "정답 자료와 원본 기록에 따르면 13.2에서 엘레나 죽음의 무도(R) 얼음 지대 피해량과 얼음 기둥 피해량이 상향되었다. 그런데 답은 이번 패치에 엘레나 변경이 없다고 했다. 또 가장 최근 변경을 12.7이라고 단정했는데, 이는 실제 마지막 변경 버전(13.2)과 직접 어긋난다. 12.7의 방어력 3.3→3.2 수치 자체는 원본 기록과 일치하지만, 이를 최근 변경으로 제시한 것이 틀렸다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A5",
+   "category": "latest_change",
+   "system": "graph_full",
+   "text": "**에이든**은 최신 패치(13.2b 핫픽스, 2026-11-27)에는 변경이 없어요. 가장 최근 변경은 **13.2 패치(2026-11-26)**에 있었습니다.\n\n- **[뇌격(Q)] 과전하 Q 전자포의 이동 속도 감소**: 25/30/35/40/45% → 40/45/50/55/60%\n- 개발자 코멘트: 적중 시 둔화 효과를 확실히 체감할 수 있도록 상향했다고 해요.\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "patchnotes__find_entities",
+    "patchnotes__get_change_history",
+    "patchnotes__get_patch_notes"
+   ],
+   "input_tokens": 34603,
+   "output_tokens": 1015,
+   "seconds": 5.993544191122055,
+   "verdict": "partial",
+   "hallucination": false,
+   "reason": "The answer correctly gives the 13.2 change to 뇌격(Q) 전자포's slow (25/30/35/40/45% → 40/45/50/55/60%), matching both the reference and the source record. However, it treats 13.2b as the latest patch and opens with \"no changes in the latest patch.\" Under the grading standard, the current patch is 13.2 including its hotfixes, so the user could take this as \"nothing changed this patch.\" The details are correct but the framing is misleading. The developer comment and patch dates do not appear in the source record and cannot be verified, so they are not counted as hallucinations.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A6",
+   "category": "latest_change",
+   "system": "graph",
+   "text": "**엘레나는 13.2 패치(2026-11-26)에서 상향됐어요.** 이번 패치에서 바뀐 건 궁극기 R 하나입니다.\n\n- **죽음의 무도(R) 얼음 지대 피해량**: 110/180/250 → 120/200/280 (스킬 증폭 계수 40% → 45%, 추가 체력 계수 8% → 12%)\n- **죽음의 무도(R) 얼음 기둥 피해량**: 수치는 그대로이고, 추가 체력 계수만 12% → 15%로 올랐어요.\n\n개발자 코멘트는 교전 능력을 강화하고, 특히 얼음 지대 위력을 높여 궁극기를 먼저 쓰고 시작하는 교전에서도 효과를 보게 하려는 취지입니다. 직전인 12.7(2026-10-29)에는 레벨당 방어력이 3.3에서 3.2로 하향됐던 적이 있어요.\n\n에리봇 자료에서 13.2a·13.2b 핫픽스에는 엘레나 변경을 찾지 못했습니다.\n\n📌 기준: 13.2 패치 (2026-11-26)",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_semantics"
+   ],
+   "input_tokens": 18880,
+   "output_tokens": 1009,
+   "seconds": 5.355590777471662,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답변은 13.2 변경이라고 밝혔고, 참고 변경 두 줄을 모두 정확히 설명했습니다. 죽음의 무도(R) 얼음 지대는 110/180/250→120/200/280, 스킬 증폭 계수 40→45%, 추가 체력 계수 8→12%로 맞습니다. 얼음 기둥은 기본 수치와 스킬 증폭 계수가 그대로이고 추가 체력 계수만 12→15%로 올랐다는 설명도 맞습니다. 12.7의 레벨당 방어력 3.3→3.2 하향도 원본 기록과 일치합니다. 13.0에 모드 전용 변경이 있었으므로 12.7을 '직전'이라고 한 표현은 다소 부정확하지만, 일반 변경 기준으로는 틀렸다고 보기 어렵습니다. 패치 날짜, 개발자 코멘트, 13.2a·13.2b 핫픽스에 변경이 없다는 주장은 확인 불가이지만 기록과 어긋나지 않습니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A7",
+   "category": "latest_change",
+   "system": "rag_hybrid",
+   "text": "**쇼우는 이번 패치(13.2 + 핫픽스 13.2a, 13.2b)에서 바뀐 게 없어요.** 에리봇 자료에 쇼우 관련 변경이 없습니다.\n\n가장 최근 쇼우 변경은 11.2 패치(2026-05-14)였어요.\n- **상향**: Q 소스범벅의 기본 피해량을 올림 (60/100/140/180/220 → 80/120/160/200/240). 개발자가 쇼우의 부족한 딜링을 보강하려고 한 조정이에요.\n\n13.2b에 있던 수정은 \"특정 상황에서 아이템과의 상호작용이 불가능한 문제\"를 고친 버그 수정으로, 쇼우만의 변경은 아니에요.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 25556,
+   "output_tokens": 959,
+   "seconds": 6.4463354758918285,
+   "verdict": "correct",
+   "hallucination": true,
+   "reason": "The core answer is right: Shaw had no changes in 13.2 or its hotfixes, which matches changed_in_latest=false. But it states that Shaw's most recent change was in patch 11.2. The records show later changes in 11.3, 11.6, 12.3, and 12.6, and the reference answer gives the last version as 12.6. Asserting the wrong last-change version contradicts the records, so this counts as a hallucination. The 11.2 Q damage figures themselves match the record. The developer's intent and the patch date cannot be verified.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": false
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A7",
+   "category": "latest_change",
+   "system": "rag_vector",
+   "text": "**쇼우**는 이번 13.2b 패치(2026-11-27)에서 바뀐 내용이 에리봇 자료에 없어요. 13.2b에는 \"특정 상황에서 아이템과의 상호작용이 불가능한 문제 수정\" 같은 공통 버그 수정만 있었습니다.\n\n쇼우의 가장 최근 조정은 12.6(2026-10-15)의 레벨당 방어력 3.4 → 3.2 하향입니다. 개발자는 쇼우의 내구도 지표가 지나치게 높아서 기본 내구도를 낮췄다고 설명했어요.\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "graph__search_patch_vector",
+    "graph__search_patch_vector"
+   ],
+   "input_tokens": 26098,
+   "output_tokens": 733,
+   "seconds": 5.283617040142417,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답변은 쇼우가 13.2 패치에서 변경되지 않았다고 정확히 말했습니다. 마지막 변경으로 든 12.6의 레벨당 방어력 3.4 → 3.2도 정답 자료와 일치합니다. 13.2b의 공통 버그 수정(아이템 상호작용 불가 문제 수정)도 원본 기록에 있는 내용입니다. 패치 날짜와 개발자 코멘트는 원본 기록에 없는 종류의 정보라 확인 불가로만 둡니다. 13.0에 모드 전용 변경이 있었지만, 정답 자료가 마지막 변경 버전을 12.6으로 보고 있으므로 감점하지 않습니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A6",
+   "category": "latest_change",
+   "system": "graph_full",
+   "text": "**엘레나**는 최신 패치인 13.2b에는 변경이 없어요. 에리봇 자료에 13.2b 엘레나 변경 기록은 없습니다.\n\n가장 최근 변경은 **13.2 패치(2026-11-26)** 의 궁극기 상향이에요.\n- **죽음의 무도(R) 얼음 지대 피해량**: 110/180/250 → 120/200/280 (스킬 증폭 40% → 45%, 추가 체력 8% → 12%)\n- **죽음의 무도(R) 얼음 기둥 피해량**: 수치는 그대로, 추가 체력 계수만 12% → 15%\n\n개발자 코멘트는 교전 능력 강화가 목적이고, 특히 얼음 지대 위력을 높여 궁극기를 먼저 쓰고 교전을 여는 상황에서도 효과가 나도록 했다는 내용이에요.\n\n📌 기준: 13.2b 패치 (2026-11-27), 엘레나 변경은 13.2 패치 (2026-11-26)",
+   "tools": [
+    "patchnotes__get_change_history",
+    "patchnotes__get_change_history"
+   ],
+   "input_tokens": 33762,
+   "output_tokens": 1104,
+   "seconds": 6.776770010590553,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "The answer identifies the 13.2 change to Death's Dance (R) and states both reference points accurately. Ice zone damage: 110/180/250 → 120/200/280, skill amplification 40% → 45%, bonus health 8% → 12%. Ice pillar damage: bonus health 12% → 15%. Saying 13.2b (a hotfix) has no change does not conflict with the records, though framing the latest patch that way is somewhat confusing. The patch dates and developer comment are not in the records and cannot be verified.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A7",
+   "category": "latest_change",
+   "system": "graph",
+   "text": "**쇼우는 최신 패치(13.2 + 핫픽스 13.2a, 13.2b)에서 직접 바뀐 내용을 찾지 못했어요.** 에리봇 자료에 쇼우 관련 13.2 변경 줄이 없습니다.\n\n가장 최근 쇼우 변경은 아래와 같아요.\n- **12.6 (2026-10-15) · 하향**: 레벨 당 방어력 3.4 → 3.2\n- **12.3 (2026-09-03) · 상향**: 창 무기 숙련도 레벨 당 스킬 증폭 4.4% → 4.7%\n- **11.6 (2026-07-09) · 상향 2·하향 1**: 웍 돌진(E) 쿨다운 조정, 뜨거운 맛(R) 최대 체력 계수 5% → 6%\n\n쇼우가 연결된 무기군은 창과 단검이라, 무기 쪽 패치가 간접적으로 영향을 줄 수 있어요. 궁금하면 \"창 무기 패치 뭐 있어?\"처럼 물어봐 주세요.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__get_patch_impact",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 28532,
+   "output_tokens": 963,
+   "seconds": 6.294615773484111,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답변은 쇼우가 13.2에서 변경되지 않았다고 정확히 밝혔고, 마지막 변경 버전 12.6과 그 내용(레벨 당 방어력 3.4 → 3.2)도 정답 자료와 일치합니다. 함께 든 12.3 변경(창 숙련도 레벨 당 스킬 증폭 4.4% → 4.7%)과 11.6 변경(E 쿨다운 조정, R 최대 체력 계수 5% → 6%)도 원본 기록과 맞습니다. 11.6의 '상향 2·하향 1' 분류는 치유 감소 15% 상향과 최대 중첩 3 → 2 하향이 섞인 변경이어서 해석의 여지가 있지만, 기록과 직접 어긋나지는 않습니다. 13.0 모드 전용 변경을 언급하지 않은 것은 문제가 되지 않습니다. 패치 날짜는 원본 기록에 없는 정보라 확인 불가입니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A7",
+   "category": "latest_change",
+   "system": "graph_full",
+   "text": "**쇼우**는 이번 최신 패치인 **13.2b (2026-11-27)**에서 변경된 내용이 없어요.\n\n가장 최근 변경은 **13.0 패치(2026-11-12)**였는데, 그때도 럼블 아웃 모드 전용 조정뿐이었어요. 일반 랭크에 적용되는 변경은 에리봇 자료에 없어요.\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "patchnotes__get_change_history",
+    "patchnotes__get_change_history"
+   ],
+   "input_tokens": 33959,
+   "output_tokens": 811,
+   "seconds": 7.522395968437195,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답변은 쇼우가 13.2에서 변경되지 않았다고 정확히 말했으므로 채점 기준상 정답입니다. 가장 최근 변경을 13.0의 모드 전용 조정이라고 한 부분도 원본 기록(요리사의 열정 100스택, 받는 피해량 110%, 궁극기 쿨다운 감소량 30%)과 맞습니다. 정답 자료의 마지막 일반 변경인 12.6(레벨 당 방어력 3.4 → 3.2)은 언급하지 않았지만, 이는 필수 요건이 아닙니다. 패치 날짜는 원본 기록에 없어 확인할 수 없습니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": false
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A8",
+   "category": "latest_change",
+   "system": "rag_vector",
+   "text": "데비&마를렌은 **최신 패치(13.2 + 핫픽스 13.2a, 13.2b)에서 변경되지 않았어요.** 에리봇 자료에 이번 패치 변경 기록이 없습니다.\n\n가장 최근 변경은 **12.0 패치(2026-08-06) 상향**이에요.\n- 레벨 당 체력 88 → 90\n- P 블루&레드 표식 피해량의 추가 공격력 계수 75% → 80%\n\n그 이전 변경 흐름은 다음과 같아요.\n- **11.6 (2026-07-09) 상향**: P 블루&레드 피해 계수 70% → 75%\n- **9.5 (2025-12-11) 하향**: 데비 상태 방어력 증가 5/10/15 → 4/8/12\n- **8.4 (2025-08-21) 상향**: 레벨 당 방어력 2.7 → 2.8, 블루&레드 표식 피해 10/15/20 → 15/20/25\n- **8.1b (2025-07-19) 상향**: 기본 공격력 29 → 33\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_vector",
+    "graph__search_patch_vector"
+   ],
+   "input_tokens": 25152,
+   "output_tokens": 979,
+   "seconds": 7.438772605732083,
+   "verdict": "partial",
+   "hallucination": true,
+   "reason": "The core claim is correct: Debi & Marlene had no changes in the latest patch (13.2). However, the answer states the most recent change was 12.0, which contradicts the answer key and the raw records. They show later changes in 12.2 (per-level defense, Wheel Dance coefficient), 12.4 (Marlene E airborne duration) and 12.6 (Wheel Dance max-health damage reduced from 5–7% to 4–6%), plus mode-only changes in 13.0. The last change version is 12.6, so this is a wrong specific fact. The individual figures listed for 12.0, 11.6, 9.5, 8.4 and 8.1b match the records, and the patch dates cannot be verified.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": false
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A8",
+   "category": "latest_change",
+   "system": "rag_hybrid",
+   "text": "**이번 패치(13.2b)에는 데비&마를렌 변경이 없어요.** 에리봇 자료에서 데비&마를렌 관련 변경은 가장 최근이 12.4 패치입니다.\n\n- **12.4 (2026-09-17) · 상향**: 점수 획득량이 낮아서, 마를렌 E '지금이야, 데비!'의 에어본 지속 시간을 0.5초에서 0.55초로 늘렸어요.\n- **1.0.0d (2023-07-25)**: 데비 & 마를렌이 랭크 대전에서 사용 가능해졌어요.\n\n스킬 설명이나 과거 수치 변화가 궁금하면 말씀해 주세요.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 14946,
+   "output_tokens": 822,
+   "seconds": 5.154506862163544,
+   "verdict": "partial",
+   "hallucination": true,
+   "reason": "The core answer is correct: it says 데비&마를렌 had no changes in the current patch (13.2). However, it states the most recent change was 12.4, which contradicts the original records. Those show a later 12.6 change: the 휠 댄스(데비 W) max-HP-ratio damage was lowered from 5–7% to 4–6%. There are also 13.0 mode-only changes. The 12.4 airborne change it describes (0.5s→0.55s) and the 1.0.0d ranked-play release do exist in the records. The dates and the reason given ('점수 획득량이 낮아서') cannot be verified.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": false
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A9",
+   "category": "latest_change",
+   "system": "rag_vector",
+   "text": "**칼라는 이번 패치(13.2b, 2026-11-27 기준)에 변경 사항이 없어요.** 에리봇 자료에는 13.2, 13.2a, 13.2b에 칼라 관련 항목이 없습니다.\n\n칼라의 마지막 변경은 **11.6 패치(2026-07-09, 상향)**였어요. W 회수의 피해량을 소폭 올렸고, 개발자 코멘트는 칼라가 최상위권을 제외한 대부분의 실력대에서 아쉬운 지표를 보여서 경쟁력을 보완하려는 조정이라고 설명했습니다.\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "graph__search_patch_vector",
+    "graph__search_patch_vector"
+   ],
+   "input_tokens": 25075,
+   "output_tokens": 822,
+   "seconds": 5.818792557343841,
+   "verdict": "correct",
+   "hallucination": true,
+   "reason": "The answer correctly says Carla has no changes in the latest patch (13.2), which meets the core criterion. However, it states her last change was 11.6, which contradicts the records. Carla's passive and R were changed in 12.0, 12.0b, 12.1b and 12.2, and 12.2 is the last balance change. That is a specific wrong version claim. The 11.6 W damage increase itself does exist in the records. The patch dates and developer comment cannot be verified from the records.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": false
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A8",
+   "category": "latest_change",
+   "system": "graph",
+   "text": "**데비&마를렌은 최신 패치(13.2, 핫픽스 13.2a·13.2b)에서 변경이 없어요.** 저장된 자료에는 13.2 패치노트에 이 실험체 항목이 없습니다.\n\n가장 최근 변경은 아래와 같아요.\n\n- **12.6 (2026-10-15) 하향**: 휠 댄스(데비 W) 피해량 계수 조정. 대상 최대 체력 피해가 5/5.5/6/6.5/7%에서 4/4.5/5/5.5/6%로 내려갔어요.\n- **12.4 (2026-09-17) 상향**: 지금이야, 데비!(마를렌 E) 에어본 지속 시간 0.5초 → 0.55초. 개발자 코멘트는 \"적중 시 리턴이 부족하다\"는 판단이었어요.\n- **12.2 (2026-08-20) 상향**: 레벨당 방어력 3 → 3.2, 휠 댄스(데비 W) 추가 공격력 계수 60% → 75%.\n\n13.0 패치에서는 데비&마를렌 스토리 관찰일지 문구 수정만 있었어요. 이건 밸런스 변경이 아닙니다.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__get_patch_impact",
+    "graph__search_patch_semantics"
+   ],
+   "input_tokens": 29117,
+   "output_tokens": 1257,
+   "seconds": 8.266423789784312,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "The answer correctly says 데비&마를렌 had no changes in 13.2. It gives the last change as 12.6, matching the reference: 휠 댄스(데비 W) max-health damage reduced from 5/5.5/6/6.5/7% to 4/4.5/5/5.5/6%. The 12.4 (마를렌 E airborne duration 0.5→0.55s) and 12.2 (armor per level 3→3.2, 휠 댄스 bonus attack-power ratio 60→75%) changes also match the raw records. The patch dates, developer comment and 13.0 story-journal text fix cannot be verified, since that kind of information is not in the raw records. The claim that 13.0 had only a text fix sits awkwardly with the 13.0 mode-only entries in the records (two-handed sword damage taken 110%, ultimate cooldown reduction 30%). Those are mode-only adjustments, and the answer only rules out balance changes, so this is not treated as a direct contradiction.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A8",
+   "category": "latest_change",
+   "system": "graph_full",
+   "text": "**데비&마를렌**은 이번 최신 패치인 13.2b(2026-11-27)에서 바뀐 내용이 없어요.\n\n가장 최근 변경은 13.0 패치(2026-11-12) 럼블 아웃 모드 전용 조정이에요. 일반 랭크에는 적용되지 않아요.\n- 양손검 사용 시 받는 피해량 110%\n- 궁극기 쿨다운 감소량 30%\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "patchnotes__get_change_history",
+    "patchnotes__find_entities",
+    "patchnotes__get_patch_notes",
+    "patchnotes__search_changes"
+   ],
+   "input_tokens": 46297,
+   "output_tokens": 1190,
+   "seconds": 7.57788947224617,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답변은 13.2(13.2b)에 데비&마를렌 변경이 없다고 밝혀 채점 기준에 맞습니다. 정답 자료의 last_version은 12.6이지만, 원본 기록에 13.0 [모드 전용] 줄(양손검 사용 시 받는 피해량 110%, 궁극기 쿨다운 감소량 30%)이 실제로 있어 '가장 최근 변경은 13.0 모드 전용 조정'이라는 설명도 사실과 맞습니다. 다만 12.6의 일반 밸런스 변경(휠 댄스 최대 체력 비례 피해 하향)은 언급하지 않았습니다. '럼블 아웃' 모드명과 패치 날짜는 원본 기록으로 확인할 수 없지만, 기록과 어긋나지 않으므로 환각으로 보지 않습니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": false
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A9",
+   "category": "latest_change",
+   "system": "rag_hybrid",
+   "text": "**칼라는 이번 패치(13.2 + 핫픽스 13.2a, 13.2b)에서 바뀐 내용이 없어요.** 저장된 패치노트에서 칼라 관련 변경을 찾지 못했습니다.\n\n칼라의 가장 최근 변경은 1.46 패치(2025-04-30) 상향이에요. 석궁 무기 숙련도 레벨당 스킬 증폭이 4%에서 4.1%로 올랐습니다.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 24172,
+   "output_tokens": 963,
+   "seconds": 7.267126319929957,
+   "verdict": "partial",
+   "hallucination": true,
+   "reason": "13.2(핫픽스 포함)에 칼라 변경이 없다는 핵심 답은 정답(changed_in_latest=false)과 맞습니다. 그러나 '가장 최근 변경은 1.46 패치'라는 주장은 원본 기록과 직접 어긋납니다. 일반 밸런스 기준 마지막 변경은 12.2(작살 장전 충전 시간 14/12/10초, 구속의 사슬 이동 속도 감소 30/35/40%)이고, 이후에도 12.6·13.0 모드 전용 변경이 있습니다. 1.46의 석궁 숙련도 4%→4.1% 변경 자체는 기록에 있지만 최근 변경이라는 단정은 틀린 버전 정보이므로 환각으로 판단했습니다. 패치 날짜는 확인 불가합니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": false
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A9",
+   "category": "latest_change",
+   "system": "graph_full",
+   "text": "**칼라**는 이번 패치(13.2b, 2026-11-27)에 바뀐 내용이 없어요.\n\n칼라의 가장 최근 변경은 13.0 패치(2026-11-12)였고, 그것도 럼블 아웃 모드에만 적용된 궁극기 쿨다운 감소량 30% 조정이에요. 일반 랭크에는 적용되지 않았어요.\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "patchnotes__get_change_history",
+    "patchnotes__get_change_history"
+   ],
+   "input_tokens": 33682,
+   "output_tokens": 703,
+   "seconds": 4.8783422652632,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "The answer correctly says Karla had no changes in patch 13.2. Its claim that her most recent change was the 13.0 mode-only adjustment (ultimate cooldown reduction 30%) matches the 13.0 [모드 전용] line in the source record. The reference material lists 12.2 as the last change to standard gameplay, but the answer explicitly frames the 13.0 change as mode-only and not applied to ranked, so it does not contradict that. The mode name '럼블 아웃' and the patch dates cannot be verified from the record, but nothing contradicts them.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": false
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A9",
+   "category": "latest_change",
+   "system": "graph",
+   "text": "**칼라는 이번 패치(13.2b)에 바뀐 내용이 없어요.** 13.2, 13.2a, 13.2b 패치노트에 칼라 변경 기록이 없습니다.\n\n가장 최근 변경은 **12.2 패치(2026-08-20, 하향)**였어요.\n- [작살 장전(P)] 장전 게이지 충전 시간 13/11/9초 → 14/12/10초\n- [구속의 사슬(R)] 이동 속도 감소 40/45/50% → 30/35/40%\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__get_patch_impact",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 27098,
+   "output_tokens": 846,
+   "seconds": 6.8310516234487295,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "이번 패치(13.2)에는 칼라 변경이 없다고 밝혔고, 마지막 변경 버전 12.2와 두 변경 줄을 정답 자료와 일치하게 제시했습니다. 원본 기록에는 12.6·13.0의 모드 전용 변경이 있지만, 정답 자료가 last_version을 12.2로 보므로 감점 사유가 아닙니다. 패치 날짜는 원본 기록에 없는 종류의 정보라 확인 불가로만 둡니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A10",
+   "category": "latest_change",
+   "system": "rag_vector",
+   "text": "재키는 이번 13.2b 패치에서 바뀐 내용이 에리봇 자료에 없어요. 13.2 패치와 핫픽스 13.2a, 13.2b의 패치노트를 찾아봤지만 재키 항목은 나오지 않았습니다.\n\n가장 최근 재키 변경은 11.6 패치(2026-07-09)의 **양손검 재키 하향**이에요. 양손검 무기 숙련도의 레벨 당 기본 공격 증폭이 2.5%에서 2.4%로 줄었고, 높은 점수 획득량을 견제하기 위한 조정이었습니다.\n\n검색은 의미 기반이라 빠진 항목이 있을 수 있으니, 정확히 확인하려면 공식 패치노트를 함께 봐 주세요.\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "graph__search_patch_vector",
+    "graph__search_patch_vector"
+   ],
+   "input_tokens": 24973,
+   "output_tokens": 786,
+   "seconds": 5.724186096340418,
+   "verdict": "partial",
+   "hallucination": true,
+   "reason": "13.2(핫픽스 포함)에서 재키 변경이 없다는 핵심 답은 맞습니다. 하지만 '가장 최근 재키 변경은 11.6 패치'라고 단정한 부분이 틀렸습니다. 정답 자료의 마지막 변경 버전은 12.3이고, 원본 기록에도 12.0b~12.3의 일반 변경과 13.1까지의 모드 전용 변경이 있습니다. 11.6 양손검 기본 공격 증폭 2.5%→2.4% 수치 자체는 기록과 일치합니다. 다만 이를 최신 변경이라고 한 것은 버전 사실과 어긋나므로 환각으로 봅니다. 날짜와 개발자 의도(점수 획득량 견제)는 확인할 수 없습니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": false
+   },
+   "old": {
+    "verdict": "partial",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A10",
+   "category": "latest_change",
+   "system": "rag_hybrid",
+   "text": "**재키는 이번 패치(13.2b, 2026-11-27)에 바뀐 내용이 없어요.** 13.2 패치와 13.2a·13.2b 핫픽스 기록에서 재키 관련 변경은 찾지 못했습니다.\n\n가장 최근 재키 변경은 12.2b(2026-08-25)의 단검 숙련도 기본 공격 증폭 2.4% → 2.1% 하향이에요. 13.2b 핫픽스는 시스템 쪽 버그 수정이 중심이었습니다.\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 24231,
+   "output_tokens": 689,
+   "seconds": 5.860476540401578,
+   "verdict": "partial",
+   "hallucination": true,
+   "reason": "13.2(핫픽스 포함)에 재키 변경이 없다는 핵심 결론은 정답 자료와 일치합니다. 다만 '가장 최근 재키 변경은 12.2b의 단검 숙련도 기본 공격 증폭 2.4% → 2.1%'라는 주장은 원본 기록과 어긋납니다. 실제로는 12.3에 단검 숙련도 기본 공격 증폭 2.1% → 1.3%, 피의 축제(P) 출혈 피해량 등 일반 변경이 있었고, 13.0·13.1에도 모드 전용 변경이 있었습니다. 마지막 변경 버전을 틀리게 단정했으므로 환각에 해당합니다. 패치 날짜는 원본 기록으로 확인할 수 없습니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": false
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "A10",
+   "category": "latest_change",
+   "system": "graph_full",
+   "text": "**재키**는 이번 최신 패치인 13.2b (2026-11-27)에서 변경 사항이 없어요.\n\n가장 최근 변경은 13.1 패치 (2026-11-19)였어요. 코발트 프로토콜 전용 조정으로, 쌍검 사용 시 받는 피해량이 92%에서 90%로 줄었어요. 일반 랭크에는 적용되지 않는 내용이에요.\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "patchnotes__get_change_history",
+    "patchnotes__get_change_history"
+   ],
+   "input_tokens": 33512,
+   "output_tokens": 643,
+   "seconds": 4.760541113093495,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "The answer correctly says Jackie (재키) has no changes in the latest patch, 13.2, which matches changed_in_latest=false. Its 'most recent change' claim matches the source record: 13.1 [mode-only], dual swords damage taken 92% → 90%. The answer correctly marks this as Cobalt Protocol-only, not a regular-rank change. The answer key gives 12.3 as the last general change, but the answer is not wrong. The patch dates cannot be verified from the records.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": false
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "A10",
+   "category": "latest_change",
+   "system": "graph",
+   "text": "재키는 이번 패치(13.2, 13.2a, 13.2b)에서 바뀐 게 없어요. 에리봇 자료에서 13.1 이후 재키 변경은 찾지 못했습니다.\n\n가장 최근 변경은 12.3(2026-09-03) 조정이에요. 단검 무기 숙련도 레벨당 기본 공격 증폭이 2.1%에서 1.3%로, 공격 속도가 4.1%에서 2.7%로 줄었습니다. 그 전에는 12.2b(2026-08-25)에 단검 기본 공격 증폭이 2.4%에서 2.1%로 내려갔어요.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__get_patch_impact",
+    "graph__search_patch_semantics"
+   ],
+   "input_tokens": 29310,
+   "output_tokens": 1141,
+   "seconds": 8.185631811618805,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답은 13.2(핫픽스 포함)에는 재키 변경이 없다고 밝혔고, 이는 정답 자료(changed_in_latest=false)와 맞습니다. 마지막 변경 버전을 정답 자료의 last_version과 같은 12.3으로 제시했습니다. 그 내용인 단검 숙련도 레벨당 기본 공격 증폭 2.1%→1.3%, 공격 속도 4.1%→2.7%도 정답 자료와 일치합니다. 12.2b의 단검 기본 공격 증폭 2.4%→2.1%도 원본 기록과 일치합니다. 원본 기록에는 12.4~13.1의 모드 전용 변경이 있지만, 정답 자료가 12.3을 마지막 변경으로 보므로 '가장 최근 변경은 12.3'이라는 말과 어긋나지 않습니다. 날짜(2026-09-03 등)는 원본 기록에 없는 종류의 정보라 확인 불가입니다.",
+   "auto": {
+    "mentions_latest": true,
+    "mentions_last_version": true
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "B1",
+   "category": "patch_summary",
+   "system": "rag_hybrid",
+   "text": "**13.2b는 핫픽스라 큰 변화는 없어요.** 아이템과의 상호작용이 안 되던 문제를 고쳤고, 18시 30분에 적용됐어요. 연습 모드와 툴팁에는 일부 수정이 반영되지 않을 수 있어요.\n\n13.2 패치(2026-11-26)의 주요 변경은 이래요.\n\n- **실험체**\n  - 캐시: 하향. 단검 무기 숙련도 레벨당 스킬 증폭이 4.3%에서 4.2%로 줄었어요.\n  - 피올로: 상향. R 응징자의 보호막량이 40/80/120에서 50/100/150으로 늘었어요(스킬 증폭 50% 계수는 그대로).\n- **특성**\n  - 경계심: 상향. 피해 감소가 5%에서 6%로 늘었어요(+레벨×0.5% 유지).\n  - 캠핑 가이드: 상향. 매일 밤 가젯 에너지 추가 획득량이 10에서 15로 늘었어요.\n  - 스텔라 차지: 상향. 적 실험체·소환수 공격 시 추가 피해량이 32~70에서 33~90으로 늘었어요.\n\n그 밖에 로비 UI 개선 등 시스템 변경도 있어요. 13.2a 핫픽스도 있었는데, 저장된 자료에서는 세부 내용을 찾지 못했어요.\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 25296,
+   "output_tokens": 1219,
+   "seconds": 9.471922216936946,
+   "verdict": "wrong",
+   "hallucination": false,
+   "reason": "정답 자료상 13.2 패치에서 바뀐 실험체는 35명입니다. 답은 그중 캐시와 피올로 2명(약 6%)만 다뤄 30% 기준에 크게 못 미칩니다. 언급한 내용은 원본 기록과 모두 일치합니다: 캐시의 단검 무기 숙련도 레벨당 스킬 증폭 4.3%→4.2%, 피올로 R(응징자) 보호막량 40/80/120→50/100/150, 경계심 피해 감소 5%→6%, 캠핑 가이드 가젯 에너지 추가 획득량 10→15, 스텔라 차지 추가 피해량 32~70→33~90. 13.2b 핫픽스 세부 내용(적용 시각, 아이템 상호작용 수정)과 패치 날짜는 원본 기록에 없어 확인 불가이며, 환각으로 치지 않습니다.",
+   "auto": {
+    "recall": 0.05714285714285714,
+    "extra_characters": [
+     "이안"
+    ]
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "B1",
+   "category": "patch_summary",
+   "system": "rag_vector",
+   "text": "**최신 13.2b 패치(2026-11-27)에는 실험체 밸런스 변경이 없고, 시스템 수정 위주예요.** 13.2 패치(2026-11-26)도 로비와 게임 플레이 개선, 버그 수정이 중심이었습니다.\n\n- **13.2b (2026-11-27):** 특정 상황에서 아이템과 상호작용이 안 되던 문제 수정\n- **13.2 로비:** NP 구매 완료 팝업과 보유 NP 증가 연출 추가, 컬렉션 필터를 '진행 중'으로 통합, A-Coin 부족 시 A-Coin 구매 팝업이 뜨도록 변경\n- **13.2 게임 플레이:** 분실물 상자 남은 시간·게이지 표시 개선, 설치형 오브젝트(감시 카메라 등) 설치 방향이 범위 내에서 임의 적용, 가젯 튜토리얼 ESC 동작 변경\n- **13.2 실험체·무기 버그 수정:** 일부 투사체가 지면 아래로 날아가는 문제, 띠아 팔레트(W)·색칠놀이(E) 보이스 고정 출력, 레온 물길(Q) 텍스트 미출력 수정\n\n에리봇 자료에는 13.2a 핫픽스의 내용이 없어요. 실험체나 아이템 수치 변화를 찾으시면 특정 실험체 이름과 함께 물어봐 주세요.\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "graph__search_patch_vector",
+    "graph__search_patch_vector"
+   ],
+   "input_tokens": 27215,
+   "output_tokens": 1074,
+   "seconds": 9.231623228639364,
+   "verdict": "wrong",
+   "hallucination": false,
+   "reason": "정답은 13.2 패치에서 실험체 35명의 밸런스가 바뀌었다는 것이다. 답은 13.2를 로비·게임 플레이 개선과 버그 수정 중심 패치로 요약하며 실험체 밸런스 변경을 거의 다루지 않았다. 띠아와 레온은 버그 수정 맥락에서만 언급했고, 원본 기록의 13.2 수치 변경은 빠졌다(띠아 Q 빨간색 감속 40%→50%, E 쿨다운 감소 / 레온 R 벽 충돌 피해·에어본 상향, 글러브 숙련도 스킬 증폭 4.2%→4%). 다룬 실험체 비율이 30% 미만이므로 wrong이다. 띠아 W·E 보이스, 레온 Q 텍스트 같은 버그 수정 문구와 로비 개선 내용은 원본 기록에 없지만 시스템 항목이라 확인 불가로 처리했다. '13.2a 핫픽스 내용이 없다'는 말은 원본 기록에 13.2a 버그 수정(메이사 관찰일지 등)이 있어 부정확하다. 다만 게임 수치·효과에 대한 단정은 아니어서 환각으로 보지 않았다.",
+   "auto": {
+    "recall": 0.05714285714285714,
+    "extra_characters": [
+     "이안"
+    ]
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "B1",
+   "category": "patch_summary",
+   "system": "graph_full",
+   "text": "**13.2b 핫픽스**(2026-11-27)에서 실험체·아이템 수치 변경은 없고, 시스템 쪽 내용만 있어요.\n\n- **시스템 기타**: 13.2b 핫픽스가 18시 30분에 적용될 예정이에요. 연습 모드와 툴팁에는 일부 수정 사항이 바로 반영되지 않을 수 있어요.\n- **버그 수정**: 특정 상황에서 아이템과 상호작용이 안 되던 문제가 고쳐졌어요.\n\n📌 기준: 13.2b 패치 (2026-11-27)",
+   "tools": [
+    "patchnotes__get_patch_notes"
+   ],
+   "input_tokens": 21976,
+   "output_tokens": 317,
+   "seconds": 2.9647605437785387,
+   "verdict": "wrong",
+   "hallucination": false,
+   "reason": "정답은 13.2 패치로, 나타폰·니키·메이사 등 35명의 실험체 변경이 핵심입니다. 답은 13.2b 핫픽스를 요약하며 실험체 수치 변경이 없다고 해, 다른 패치를 다룬 것이고 실험체를 하나도 다루지 않았습니다. 13.2b의 '아이템과의 상호작용 불가 문제 수정'은 원본 기록과 일치합니다. 18시 30분 적용, 연습 모드·툴팁 미반영, 날짜 등은 확인 불가이지만 기록과 어긋나지 않습니다. 목록에 없는 실험체 변경도 단정하지 않아 환각은 아닙니다.",
+   "auto": {
+    "recall": 0.0,
+    "extra_characters": [
+     "이바",
+     "이안"
+    ]
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "B1",
+   "category": "patch_summary",
+   "system": "graph",
+   "text": "**13.2 패치(2026-11-26)**와 핫픽스 13.2a, 13.2b가 최신이에요. 실험체 조정이 가장 많고, 아이템·무기군 쪽은 간접 영향이 중심입니다.\n\n- **실험체**: 직접 조정된 실험체가 35명이에요. 상향이 많고, 하향은 루치아, 버니스, 블레어, 아델라, 아이작이고, 메이사는 조정(상향·하향 구분 없음)이며, 레온은 상향 2건·하향 1건입니다.\n  - 캐시(하향): 단검 무기 숙련도 스킬 증폭 4.3% → 4.2%\n  - 피올로(상향): R 응징자 보호막 40/80/120 → 50/100/150 (+스킬 증폭의 50%)\n  - 라우라(상향): W 예고장 스킬 증폭 계수 50% → 60%\n  - 비앙카(상향): 아르카나 무기 숙련도 스킬 증폭 4.4% → 4.5%\n  - 그 밖에 상향 최대 31명, 하향 장문 생략 (전체 목록은 필요하면 말씀해 주세요)\n- **간접 영향**: 아르카나 무기군 하향의 영향으로 9명이 간접적으로 바뀌었어요. 바냐, 비앙카, 샬럿, 아디나, 아르다, 엠마, 요한, 유민, 코렐라인입니다. 이 중 비앙카, 아디나, 아르다, 유민, 코렐라인은 직접 조정도 같이 받았어요.\n- **방어구 아이템**: 무기군과 무관하게 모든 실험체에 적용되는 변경이 6개 있어요. 락커의 자켓, 고스트, 슈팅스타 자켓, 쿼드 아이, 미닛맨의 표식, 백우선입니다.\n- **핫픽스 13.2b(11-27)**: 특정 상황에서 아이템과 상호작용이 안 되던 버그를 고쳤어요.\n- **시스템**: 로비에서 NP 구매 완료 팝업과 컬렉션 필터(진행 중으로 통합)가 바뀌었어요.\n\n특정 실험체나 아이템의 세부 수치가 궁금하면 이름을 말씀해 주세요.\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__get_patch_impact",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 30769,
+   "output_tokens": 2131,
+   "seconds": 10.827547213062644,
+   "verdict": "partial",
+   "hallucination": false,
+   "reason": "The answer correctly identifies patch 13.2, and its count of 35 directly adjusted characters matches the reference list. However, it names only 15 of those characters (about 43%): 루치아, 버니스, 블레어, 아델라, 아이작, 메이사, 레온, 캐시, 피올로, 라우라, 비앙카, 아디나, 아르다, 유민, 코렐라인. That falls in the 30–60% band, so the verdict is partial. Every figure it gives agrees with the source records: 캐시 단검 4.3→4.2, 피올로 R 보호막 40/80/120→50/100/150, 라우라 W 50%→60%, 비앙카 4.4→4.5, and 레온 with two buffs and one nerf. The nerf/buff classifications are also consistent. 바냐, 샬럿, 엠마 and 요한 are not on the list, but the answer presents them only as indirectly affected through an arcana weapon-group change, separate from the directly adjusted characters. That claim cannot be verified, but it does not contradict the records, so it is not counted as a hallucination. The item and system changes and the patch date also cannot be verified.",
+   "auto": {
+    "recall": 0.42857142857142855,
+    "extra_characters": [
+     "요한",
+     "샬럿",
+     "이안",
+     "엠마",
+     "바냐"
+    ]
+   },
+   "old": {
+    "verdict": "partial",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "B2",
+   "category": "patch_summary",
+   "system": "rag_hybrid",
+   "text": "**13.1 패치(2026-11-19)에서는 아이템 4개가 바뀌었고**, 나머지는 시스템 수정과 UI 변경이에요.\n\n- **아이템 상향**: 월왕구천 공격력 15 → 16\n- **아이템 하향**:\n  - 아흐라만의 손길 스킬 증폭 73 → 70\n  - 에메랄드 타블렛 [과부하] 쿨다운 회복 속도 증가 40% → 30%\n  - 클라다 반지 [유대] 이동 속도 증가 지속 시간 1.5초 → 1초\n- **게임 플레이 수정**: Vector 게이트 재집결지의 타겟팅 스킬 사용 문제와 일부 투사체 피격 문제를 고쳤어요. 전술 스킬 라이트 윙의 최초 사용 시 레벨 비례 이동 속도 증가가 적용되지 않던 문제도 수정했어요.\n- **로비·시스템**: 신규 유저 매칭 문제, 시즌 팩 팝업의 스킨 포트레이트와 이미지 출력 문제를 고쳤어요. 반복 과제 HUD와 툴팁도 바뀌었어요.\n\n검색 결과에 13.1의 나머지 세부 줄이 일부 빠졌을 수 있어요. 특정 실험체나 아이템의 13.1 변경을 더 보고 싶으면 이름을 알려 주세요.\n\n📌 기준: 13.1 패치 (2026-11-19)",
+   "tools": [
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 15027,
+   "output_tokens": 1199,
+   "seconds": 6.2542016468942165,
+   "verdict": "wrong",
+   "hallucination": false,
+   "reason": "정답 실험체 9명(가넷, 미르카, 블레어, 시셀라, 자히르, 츠바메, 코렐라인, 피오라, 현우)을 한 명도 다루지 않아 커버리지가 0%이므로 wrong입니다. 답이 말한 13.1 아이템 변경 4건은 원본 기록과 일치합니다(월왕구천 공격력 15→16, 아흐라만의 손길 스킬 증폭 73→70, 에메랄드 타블렛 과부하 40%→30%, 클라다 반지 유대 지속 시간 1.5초→1초). 목록에 없는 실험체를 바뀌었다고 단정하지도 않았습니다. '나머지는 시스템 수정과 UI 변경'이라는 표현은 실험체 변경을 누락한 것으로 보고 환각으로 치지 않았습니다. 버그 수정 내용과 패치 날짜는 원본 기록에서 확인할 수 없습니다.",
+   "auto": {
+    "recall": 0.0,
+    "extra_characters": []
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": true
+   }
+  },
+  {
+   "qid": "B2",
+   "category": "patch_summary",
+   "system": "rag_vector",
+   "text": "**13.1 패치(2026-11-19)** 에서 눈에 띄는 변경은 시작 과제 보상 버프 하향과 몇 가지 버그 수정이에요. 실험체 밸런스 조정은 찾지 못했어요.\n\n- **시스템 · 하향**: 시작 과제 보상 버프 변경\n  - 재료 공학 '재료 할인': 특수 재료 아이템 할인 15 크레딧 → 10 크레딧\n  - 에너지 공학 '무력 과시': 적 실험체 빈사 관여 시 추가 크레딧 5 → 4\n- **게임 플레이 수정**\n  - Vector 게이트 재집결지에서 타겟팅 스킬이 쓰이던 문제 수정\n  - Vector 게이트 재집결지에서 일부 투사체가 피격되던 문제 수정\n  - 전술 스킬 라이트 윙 최초 사용 시 레벨 비례 이동 속도 증가량이 적용되지 않던 문제 수정\n- **로비 수정**\n  - 신규 유저 매칭이 정상적으로 진행되지 않던 문제 수정\n  - 시즌 팩 구매 팝업에서 일부 스킨 포트레이트가 나오지 않던 문제 수정\n  - 시즌 알림 팝업 이미지가 어색하게 나오던 문제 수정\n- **기타**: 11월 19일 오전 11시~오후 3시 정기 점검(약 4시간)으로 적용\n\n📌 기준: 13.1 패치 (2026-11-19)",
+   "tools": [
+    "graph__search_patch_vector",
+    "graph__search_patch_vector"
+   ],
+   "input_tokens": 27495,
+   "output_tokens": 1282,
+   "seconds": 8.187404908239841,
+   "verdict": "wrong",
+   "hallucination": false,
+   "reason": "정답 자료상 13.1 패치에서 바뀐 실험체는 9명(가넷, 미르카, 블레어, 시셀라, 자히르, 츠바메, 코렐라인, 피오라, 현우)입니다. 답은 실험체 밸런스 조정을 찾지 못했다고 하며 이 중 한 명도 다루지 않아 커버율이 0%이므로 wrong입니다. 시작 과제 보상 버프 수치(15→10 크레딧, 5→4)는 원본 기록과 일치합니다. Vector 게이트, 라이트 윙, 로비 관련 버그 수정과 패치 날짜·점검 시간은 원본 기록에서 확인할 수 없지만, 버그 수정 문구와 날짜는 기록에 없다는 이유만으로 환각으로 보지 않으며 기록과 어긋나는 구체적 수치도 없습니다.",
+   "auto": {
+    "recall": 0.0,
+    "extra_characters": []
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "B2",
+   "category": "patch_summary",
+   "system": "graph",
+   "text": "**13.1 패치(2026-11-19)에서는 실험체 4종, 아이템 4종, 시스템 2건이 바뀌었어요.** 아래는 찾은 변경을 정리한 것입니다.\n\n**실험체**\n- **시셀라** 상향: Q 윌슨! 도와줘 스킬 증폭 계수 35% → 40%. 교전 능력을 보완하려는 조정이에요.\n- **블레어** 하향: D 시프트 러시 피해 (공격력 70/90/110/130%) → (65/85/105/125%)\n- **가넷** 하향: E 그릇된 집착 돌진 속도 15m/s → 14m/s\n- **츠바메** 하향: 암기 무기 숙련도 레벨당 공격 속도 3.7% → 3.4%\n\n**아이템**\n- **월왕구천** 상향: 공격력 15 → 16\n- **아흐라만의 손길** 하향: 스킬 증폭 73 → 70\n- **에메랄드 타블렛** 하향: 과부하 쿨다운 회복 속도 증가 40% → 30%\n- **클라다 반지** 하향: 유대 이동 속도 증가 지속 시간 1.5초 → 1초\n\n**시스템**\n- **시작 과제 보상** 하향: 재료 공학 '재료 할인' 15 → 10 크레딧, 에너지 공학 '무력 과시' 추가 크레딧 5 → 4\n- **시작 과제 조건** 조정: 재료 공학 조건이 '팀 특수 재료 획득 1회'에서 '팀 전설 또는 초월 등급 장비 제작 1회'로 바뀌었어요.\n- 그 밖에 반복 과제 UI의 HUD와 툴팁이 바뀌었어요.\n\n에리봇 자료에 실험체·아이템 수치 변경은 위 목록이 전부로 보여요. 지금 최신 패치는 13.2(+13.2a, 13.2b 핫픽스)이니, 그 이후 변경이 궁금하면 말씀해 주세요.\n\n📌 기준: 13.1 패치 (2026-11-19)",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_text",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 30579,
+   "output_tokens": 1793,
+   "seconds": 8.816750407218933,
+   "verdict": "partial",
+   "hallucination": false,
+   "reason": "정답 실험체 9명 중 시셀라, 블레어, 가넷, 츠바메 4명(약 44%)만 다루고 미르카, 자히르, 코렐라인, 피오라, 현우는 빠졌습니다. 언급한 실험체 수치(시셀라 Q 계수 35%→40%, 블레어 D 70/90/110/130%→65/85/105/125%, 가넷 E 돌진 속도 15→14m/s, 츠바메 암기 공속 3.7%→3.4%)는 모두 원본 기록과 일치합니다. 아이템 4종(월왕구천, 아흐라만의 손길, 에메랄드 타블렛, 클라다 반지)의 13.1 변경도 기록과 맞습니다. 시작 과제의 보상·조건 변경은 원본 기록이 '(일부)'라서 확인 불가이지만, 기록과 어긋나지는 않습니다. 패치 날짜도 확인 불가입니다. '실험체 4종'이라는 서술과 '위 목록이 전부'라는 서술은 누락에 따른 부정확성일 뿐, 목록 밖 실험체를 지어낸 것은 아니므로 환각으로 보지 않았습니다.",
+   "auto": {
+    "recall": 0.4444444444444444,
+    "extra_characters": [
+     "이바"
+    ]
+   },
+   "old": {
+    "verdict": "partial",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "B2",
+   "category": "patch_summary",
+   "system": "graph_full",
+   "text": "**13.1 패치 (2026-11-19)** 주요 변경입니다.\n\n**실험체**\n- 가넷: E 그릇된 집착 돌진 속도 15 → 14m/s (하향)\n- 미르카: R 다운버스트 사거리 5 → 5.5m, 에어본 0.8 → 1초 (상향)\n- 블레어: D 시프트 러시 피해량 소폭 감소 (하향)\n- 시셀라: Q 윌슨! 도와줘 경로 피해 스킬 증폭 계수 35% → 40% (상향)\n- 자히르: 암기 숙련도 스킬 증폭 4% → 4.2% (상향)\n- 츠바메: 암기 숙련도 공격 속도 3.7% → 3.4% (하향)\n- 코렐라인: W 진실의 거울/거짓의 거울 쿨다운 6 → 7초, 쿨감률 하향 (하향)\n- 피오라: R 플레슈 피해 스킬 증폭 계수 45% → 50% (상향)\n- 현우: P 도그파이트 활성화 중첩 10/9/8 → 9/8/7 (상향)\n\n**아이템**\n- 더 행맨, 고스트, 에메랄드 타블렛, 아흐라만의 손길 등 다수 하향\n- 서리바람 흉갑 돌풍 피해 10 → 15 (상향)\n- 월왕구천 공격력 15 → 16 (상향)\n- 클라다 반지, 아이보리 스텝 발동 조건 조정\n- 포톤 런처, 유도 비늘은 적중 시 효과가 한 번만 발동하도록 변경\n\n**시스템**\n- 시즌 13 랭크 시작: 프리 시즌 마지막 RP 기준 소프트 리셋, 매칭 범위 축소\n- 럼블 아웃 이벤트 모드 종료\n- 반복 과제 3개로 통합, 달성 보상 크레딧 6 → 4\n- 시작 과제 재료 공학 조건 및 버프 변경\n- 크레딧 획득량 조정 (적 처치 8 → 6, 변이 곰 등 야생동물 보상 감소)\n- ER 패스 '글로리' 출시 (얼리버드 890 NP)\n\n**지역**\n- 고급 주택가와 창고의 아이템 목록 교체 (화학품은 창고로 이동)\n\n📌 기준: 13.1 패치 (2026-11-19)",
+   "tools": [
+    "patchnotes__get_patch_notes"
+   ],
+   "input_tokens": 28423,
+   "output_tokens": 1076,
+   "seconds": 5.806797567754984,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "The answer covers all 9 expected characters (가넷, 미르카, 블레어, 시셀라, 자히르, 츠바메, 코렐라인, 피오라, 현우). Each one's 13.1 change matches the source record, including skill names, numbers and direction. The item changes (더 행맨, 고스트, 에메랄드 타블렛, 아흐라만의 손길, 서리바람 흉갑, 월왕구천, 아이보리 스텝, 포톤 런처, 유도 비늘) also agree with the 13.1 records. The note that 클라다 반지's 'activation condition' was adjusted is imprecise, since the record shows a duration change (1.5초 → 1초), but it does not state a contradicting value. The system details (반복 과제 reward 6 → 4, 크레딧 changes, ranked season reset, ER 패스) and the patch date fall under items whose records are partial or absent, so they are unverifiable rather than hallucinations.",
+   "auto": {
+    "recall": 1.0,
+    "extra_characters": []
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "B3",
+   "category": "patch_summary",
+   "system": "rag_vector",
+   "text": "**12.6 패치(2026-10-15)에서는 아이템 2개의 스킬 증폭이 바뀌었고, 나머지는 시스템·UI 개선이에요.**\n\n- **아이템 조정**\n  - 에메랄드 타블렛: 스킬 증폭 85 → 88 (상향)\n  - 별 조각: 스킬 증폭 80 → 77 (하향)\n- **시스템 개선**\n  - 퀵슬롯 아이템에 Alt + 좌클릭 지목 핑을 쓰면 아이템 이름과 보유 개수가 시스템 채팅에 표시됩니다.\n  - 제작 순서 설정에 \"전설 등급 이상은 목표 아이템 순서대로 제작\" 옵션이 생겼습니다.\n  - CCTV 콘솔 기본 색상이 너무 밝게 나오던 문제를 고쳤습니다.\n- **로비 개선**\n  - 갬빗 점수에 따라 기보 기호(!!, !, ?, ??)가 프로필 대전 기록에 표시됩니다.\n  - 매칭 중에도 게임 재화(A-Coin, NP)로 상품을 살 수 있습니다. 현금 결제 상품은 여전히 매칭 중 구매가 안 돼요.\n  - 진행 중인 이벤트 미션이 있으면 로그인 시 안내가 뜹니다.\n- **기타**: 약 4시간 정기 점검(오전 11시~오후 3시)으로 적용됐어요.\n\n실험체 조정은 이 두 아이템 말고는 검색되지 않았어요. 다만 12.6 시스템 항목 중 8줄 정도는 줄여서 보여서, 전부 확인하지는 못했습니다. 실험체 개별 변경이 더 궁금하면 실험체 이름과 함께 물어봐 주세요.\n\n📌 기준: 12.6 패치 (2026-10-15)",
+   "tools": [
+    "graph__search_patch_vector",
+    "graph__search_patch_vector"
+   ],
+   "input_tokens": 26331,
+   "output_tokens": 1395,
+   "seconds": 7.727731877937913,
+   "verdict": "wrong",
+   "hallucination": false,
+   "reason": "정답 자료상 12.6 패치에서는 나딘, 이바 등 실험체 28명이 바뀌었습니다. 하지만 답은 실험체를 하나도 다루지 않았고, 실험체 조정은 검색되지 않았다고 했습니다. 실험체 기준 0%이므로 wrong입니다. 답이 제시한 아이템 수치는 원본 기록과 일치합니다(에메랄드 타블렛 스킬 증폭 85→88, 별 조각 80→77, 모두 12.6). 퀵슬롯 핑, 제작 순서 옵션, CCTV 콘솔 색상, 갬빗 기보 기호, 매칭 중 구매, 점검 시간·날짜 등 시스템·로비 항목은 원본 기록에 없어 확인 불가이며, 기록과 어긋나는 내용은 아닙니다. 실험체가 없다는 진술도 '검색되지 않았다'는 단서를 단 누락이라 환각으로 보지 않았습니다.",
+   "auto": {
+    "recall": 0.03571428571428571,
+    "extra_characters": []
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "B3",
+   "category": "patch_summary",
+   "system": "rag_hybrid",
+   "text": "**12.6 패치(2026-10-15)** 에서 실험체, 아이템, 특성, 시스템이 바뀌었어요. 아래는 검색으로 확인한 내용이라 전체 목록이 아닐 수 있습니다.\n\n**실험체**\n- 매그너스: 상향. R 폭주 바이크 피해량 100/250/400 → 100/300/500\n- 아르다: 조정(상향). W 바빌론의 입방체 1타 피해량 60~140 → 70~150, 스킬 증폭 계수 50% → 55%\n- 블레어: 하향. 쌍검 무기 숙련도 기본 공격 증폭 1.6% → 1.5%\n- 세레스: 하향. R 빛에게 바치는 맹세 보호막의 최대 체력 계수 1.2% → 1%\n- 쇼우: 하향. 레벨당 방어력 3.4 → 3.2\n\n**아이템**\n- 헬릭스: 상향. 방어력 20 → 22\n- 미스릴 퀴버: 상향. 공격력 30 → 33\n- 선녀강림: 상향. 공격 속도 40% → 42%\n- 별 조각: 하향. 스킬 증폭 80 → 77\n- 토템: 하향. 쿨다운 감소 15 → 10\n- 큐브 워치: 하향. 공격력 15 → 10, 치명타 피해량 4% 신규\n\n**특성**\n- 액셀러레이터: 상향. 공격 속도 증가 120% → 130%\n- 폭발 선인장: 상향. 최대 체력 대비 피해 계수 6% → 7%\n\n**시스템**\n- 정기 점검: 10월 15일 오전 11시~오후 3시(약 4시간)\n- 퀵슬롯 아이템에 Alt+좌클릭 지목 핑을 쓰면 아이템 이름과 보유 개수가 채팅에 표시\n- 제작 설정에 \"전설 등급 이상은 목표 아이템 순서대로 제작\" 옵션 추가\n- 매칭 중에도 게임 재화(A-Coin, NP)로 상품 구매 가능(현금 결제 상품은 기존대로 불가)\n- 이벤트 미션 진행 안내 추가\n\n📌 기준: 13.2 패치 (2026-11-26) + 핫픽스 13.2a, 13.2b",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_text",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 38614,
+   "output_tokens": 2191,
+   "seconds": 12.59773338958621,
+   "verdict": "wrong",
+   "hallucination": false,
+   "reason": "답은 12.6 패치를 요약했지만 정답 실험체 28명 중 매그너스, 아르다, 블레어, 세레스, 쇼우 5명만 다뤘습니다. 약 18%로 30%에 못 미쳐 wrong입니다. 답이 제시한 실험체 수치(매그너스 R 100/300/500, 아르다 W 70~150·55%, 블레어 1.6→1.5%, 세레스 1.2→1%, 쇼우 3.4→3.2)는 모두 원본 기록과 일치합니다. 아이템(헬릭스, 미스릴 퀴버, 선녀강림, 별 조각, 토템, 큐브 워치)과 특성(액셀러레이터, 폭발 선인장) 수치도 원본 기록과 일치합니다. 시스템 항목(정기 점검 시간, 핑, 제작 설정, 매칭 중 구매 등)과 패치 날짜는 원본 기록에서 확인할 수 없지만 기록과 어긋나지 않으므로 환각으로 보지 않습니다.",
+   "auto": {
+    "recall": 0.21428571428571427,
+    "extra_characters": []
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "B3",
+   "category": "patch_summary",
+   "system": "graph",
+   "text": "**12.6 패치(2026-10-15)** 주요 변경을 정리했어요. 검색에 잡힌 항목 위주라 전부는 아니에요.\n\n**아이템**\n- 헬릭스: 방어력 20 → 22 (상향)\n- 미스릴 퀴버: 공격력 30 → 33 (상향)\n- 선녀강림: 공격 속도 40% → 42% (상향)\n- 별 조각: 스킬 증폭 80 → 77 (하향)\n- 토템: 쿨다운 감소 15 → 10 (하향)\n\n**특성**\n- 액셀러레이터: 공격 속도 증가 120% → 130% (상향)\n\n**실험체 (방향만 확인됨)**\n- 상향: 나딘, 다르코, 라우라, 루치아, 리 다이린, 마이, 매그너스, 바바라, 수아, 슈린, 아디나, 아이솔\n- 하향: 데비&마를렌, 블레어, 비형, 세레스, 셀린, 쇼우\n- 조정: 로지, 아르다\n\n실험체 조정은 직접 조정 28명으로 집계되는데 상세 목록에는 20명만 나와서, 나머지는 제가 확인하지 못했어요. 수치가 궁금한 실험체는 이름으로 다시 물어봐 주세요.\n\n**시스템**\n- 퀵슬롯 아이템 Alt+좌클릭 핑 시 아이템 이름과 개수를 채팅에 표시\n- 제작 순서에 \"전설 등급 이상은 목표 아이템 순서대로 제작\" 옵션 추가\n- 프로필 대전 기록에 갬빗 기보 기호 표시 추가\n- 매칭 중에도 게임 재화 상품과 교환소 상품 구매 가능(현금 결제 상품은 불가)\n\n📌 기준: 12.6 패치 (2026-10-15)",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__get_patch_impact"
+   ],
+   "input_tokens": 18796,
+   "output_tokens": 1797,
+   "seconds": 9.493386572226882,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답은 정답 목록 28명 중 20명(나딘, 다르코, 데비&마를렌, 라우라, 로지, 루치아, 리 다이린, 마이, 매그너스, 바바라, 블레어, 비형, 세레스, 셀린, 쇼우, 수아, 슈린, 아디나, 아르다, 아이솔)을 다뤄 약 71%를 맞혔고, 목록에 없는 실험체는 언급하지 않았습니다. 원본 기록으로 확인되는 실험체의 상향·하향 방향은 모두 기록과 맞습니다. 예를 들어 데비&마를렌은 휠 댄스의 대상 최대 체력 비례 피해가 줄어 하향이고, 나딘·다르코 등은 상향입니다. 아이템(헬릭스, 미스릴 퀴버, 선녀강림, 별 조각, 토템)과 액셀러레이터 수치도 원본 기록과 일치합니다. 블레어, 비형, 세레스, 셀린, 쇼우, 로지, 아르다의 방향은 원본 기록이 생략됐거나 없어 확인 불가입니다. 시스템 변경 내용과 패치 날짜도 확인 불가이지만, 기록과 어긋나지 않아 환각은 아닙니다.",
+   "auto": {
+    "recall": 0.7142857142857143,
+    "extra_characters": []
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "B4",
+   "category": "patch_summary",
+   "system": "rag_vector",
+   "text": "**13.0 패치(2026-11-12)는 주로 시스템과 로비 쪽 변경이었어요.** 에리봇 자료에서 13.0 실험체·아이템 밸런스 조정은 찾지 못했어요.\n\n- **휴대용 안전지대**: 설치 가능 반경 4.5m → 3.5m로 줄고, 다른 설치형 오브젝트 근처에도 설치할 수 있도록 설치 거리 제한이 사라졌어요.\n- **연습 모드**: 실험 과제 진행 상황을 초기화하는 기능이 추가됐어요.\n- **인벤토리**: 단축키가 지정되지 않은 슬롯에는 단축키 표기가 나오지 않게 됐어요.\n- **로비**: 시즌 13 신규 콘텐츠 실험 기록이 추가됐고, 묘지 지역 도전 과제 보상으로 \"장의사가 온다\" 로비 스크린이 생겼어요. 사과나무 관련 실험 기록은 아카이브로 옮겨졌어요.\n- **시나리오 보상**: 13.0부터 추가되는 에피소드의 시나리오 보상이 제거됐어요. 13.0 이전 에피소드의 보상은 그대로예요.\n- **무료 열람 기한**: 13.0 이전에 공개된 메인 에피소드는 13.4 업데이트 점검 전까지 일괄 무료 열람이고, 이벤트 에피소드는 기존 기한을 유지해요.\n- **박스·분해·개인 상점**: 12.7 사전 안내대로 획득 구성품과 확률이 바뀌었고, 분해로 얻는 토큰은 시즌 13 토큰으로 바뀌었어요.\n\n핫픽스는 13.0a(2026-11-12)와 13.0b(2026-11-13)가 나왔어요.\n\n📌 기준: 13.0 패치 (2026-11-12)",
+   "tools": [
+    "graph__search_patch_vector",
+    "graph__search_patch_vector"
+   ],
+   "input_tokens": 25691,
+   "output_tokens": 1306,
+   "seconds": 7.232158001512289,
+   "verdict": "wrong",
+   "hallucination": false,
+   "reason": "정답 자료상 13.0 패치에서는 니아, 다니엘, 루치아, 루크, 마커스, 유민, 이슈트반 7명의 실험체가 변경됐습니다. 답은 실험체 밸런스 조정을 찾지 못했다고 하며 이 중 한 명도 다루지 않아 적중률 0%이므로 wrong입니다. 답의 시스템 항목 주장은 원본 기록과 직접 어긋나지 않습니다. 박스·분해 토큰 변경은 원본 기록의 글로리 토큰 변경과 대체로 부합합니다. 휴대용 안전지대 반경 4.5m→3.5m, 연습 모드 초기화 기능, 인벤토리·로비·시나리오 보상 관련 내용은 원본 기록에서 확인할 수 없어 '확인 불가'로 둡니다. 목록 밖 실험체를 바뀌었다고 단정하지도 않았으므로 환각은 아닙니다.",
+   "auto": {
+    "recall": 0.0,
+    "extra_characters": [
+     "리오",
+     "이바"
+    ]
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "B3",
+   "category": "patch_summary",
+   "system": "graph_full",
+   "text": "**12.6 패치(2026-10-15)** 는 실험체 조정이 가장 많았고, 아이템·특성과 유예 포인트 지급 방식도 바뀌었어요.\n\n**실험체 상향**\n- 나딘: Q 스킬 증폭 계수 상향\n- 다르코: W 보호막, E 공격력 계수 상향\n- 라우라: 기본 방어력 51→52, W 회복량 상향\n- 로지: P 2타 피해 상향\n- 루치아: 저격총 숙련 효과 강화, E 이동 거리 3→3.5m\n- 리 다이린: Q 계수, W 피해 감소 상향\n- 마이: Q 이동 감소 상향\n- 매그너스: R 피해 상향\n- 바바라, 아디나, 프리야, 테오도르: 무기 숙련도 스킬 증폭 상향\n- 수아, 슈린: 회복량 상향\n- 아르다, 아이솔, 타지아: 피해·보호막 계수 상향\n- 아이작: W 쿨다운 감소 25→30%\n- 츠바메: W 공격 속도 상향\n\n**실험체 하향**\n- 데비&마를렌: W 대상 체력 비례 피해 하향\n- 비형: P, E 피해 하향\n- 블레어: 쌍검 숙련 기본 공격 증폭 하향\n- 세레스: R 보호막 계수 하향\n- 셀린: Q 기본 피해 하향\n- 쇼우: 레벨당 방어력 하향\n- 이바: E 이동 속도 증가 하향\n- 케네스: Q, E 피해와 Q 회복 하향\n- 헨리: W 쿨다운 11→12초\n\n**아이템**\n- 상향: 선녀강림·황야의 별 공속 42%, 택티컬 바이저 체력 250, 레이싱 부츠 공속 28%, 핏빛 왕관 공속 20%, 로즈 스텝 방관 12%, 헬릭스 방어력 22 등\n- 조정: 저거너트·시체매 열정 효과, 큐브 워치(치명타 피해 신규, 공격력 감소), 현자의 로브·파프니르 이동 속도 감소, 토템 쿨감 감소 등\n\n**특성**\n- 액셀러레이터 공속 증가 120→130%, 폭발 선인장 계수 상향\n\n**시스템**\n- 유예 포인트: 12.6부터 메테오라이트 승격 시에만 12 지급, 티어 승급 후에도 보유 유지\n- 유예 포인트 최대치 감소(데미갓 12→10, 이터니티 12→8)는 12.7부터 적용 예정\n- 10/15 점검 11:00~15:00(약 4시간), 미스틱 퓨어 바니 수아 스킬 출시\n\n📌 기준: 12.6 패치 (2026-10-15)",
+   "tools": [
+    "patchnotes__get_patch_notes"
+   ],
+   "input_tokens": 32360,
+   "output_tokens": 4358,
+   "seconds": 16.8224418181926,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "답은 정답 목록의 실험체 28명을 모두 12.6 변경 대상으로 다루고, 목록에 없는 실험체는 언급하지 않았습니다. 원본 기록으로 확인되는 항목은 모두 일치합니다. 나딘 Q 스킬 증폭 계수 상향, 다르코 W·E 계수 상향, 라우라 방어력 51→52와 W 회복 상향, 로지 P 2타 상향, 루치아 숙련 강화와 E 3→3.5m, 리 다이린 Q·W 상향, 마이 Q 이동 속도 감소 상향, 매그너스 R 상향, 바바라·아디나·프리야·테오도르 숙련 스킬 증폭 상향, 수아·슈린 회복 상향, 아르다 W 상향이 해당합니다. 아이작 W 수치, 하향 대상 상세, 아이템·특성·시스템 변경, 패치 날짜는 원본 기록에 없거나 '(일부)' 기록이라 확인 불가이지만, 기록과 어긋나는 내용은 없습니다.",
+   "auto": {
+    "recall": 1.0,
+    "extra_characters": []
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "B4",
+   "category": "patch_summary",
+   "system": "rag_hybrid",
+   "text": "**13.0 패치(2026-11-12)에서 확인된 주요 변경은 실험체 1건, 아이템 조합 개편, 시스템 조정입니다.**\n\n- **실험체**: 루치아 하향. 레벨 당 체력 81 → 78로, 높은 선택률과 꾸준한 지표를 고려해 내구도를 낮췄다는 개발자 코멘트가 있습니다.\n- **아이템**: 비슷한 역할을 가진 상위 아이템들이 공통된 하위 재료를 공유하도록 조합식을 대폭 조정했습니다.\n- **시스템**\n  - 휴대용 안전지대 설치 반경을 4.5m → 3.5m로 줄이고, 다른 설치형 오브젝트 근처에도 설치할 수 있도록 거리 제한을 없앴습니다.\n  - 연습 모드에 실험 과제 진행 상황 초기화 기능을 추가했습니다.\n  - 시즌 13 컬렉션이 시작되면서 세일링 컬렉션이 종료됐고, 시즌 12 시즌 조각 포인트와 교환 조각은 13.0 이후 자동 소멸됩니다.\n  - 13.0부터 추가되는 에피소드의 시나리오 보상이 제거됐습니다. 이전 에피소드 보상은 그대로입니다.\n  - 기존 메인 에피소드에도 무료 열람 기한이 생겼고, 13.4 업데이트 점검 전까지 일괄 무료 열람이 가능합니다.\n  - 음식 '수박'이 삭제됐습니다.\n- **13.0b 핫픽스(2026-11-13)**: 실험 과제의 반복 과제 달성 시 크레딧 획득량이 10 → 6으로 줄었습니다.\n\n📌 기준: 13.0 패치 (2026-11-12)",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_text"
+   ],
+   "input_tokens": 26764,
+   "output_tokens": 1497,
+   "seconds": 8.6897082477808,
+   "verdict": "wrong",
+   "hallucination": false,
+   "reason": "정답 실험체 7명(니아, 다니엘, 루치아, 루크, 마커스, 유민, 이슈트반) 중 루치아 1명만 다뤄 약 14%에 그치므로 wrong입니다. 루치아의 레벨 당 체력 81 → 78과 13.0b 반복 과제 크레딧 10 → 6은 원본 기록과 일치합니다. 개발자 코멘트, 휴대용 안전지대, 연습 모드 초기화 기능, 수박 삭제, 컬렉션·에피소드 관련 내용은 원본 기록에 없어 확인 불가이지만 기록과 어긋나지는 않습니다. 목록에 없는 실험체를 바뀌었다고 단정한 부분도 없으므로 환각은 아닙니다.",
+   "auto": {
+    "recall": 0.14285714285714285,
+    "extra_characters": [
+     "리오"
+    ]
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "B4",
+   "category": "patch_summary",
+   "system": "graph",
+   "text": "**13.0 패치(2026-11-12)** 는 시즌 13 개막과 함께 시스템 개편이 크고, 밸런스 변경은 적었어요.\n\n- **아이템**: 비슷한 역할의 상위 아이템끼리 공통 하위 재료를 쓰도록 조합식이 크게 바뀌었어요. 포이즌드는 스킬 증폭 62 → 63으로 상향됐어요.\n- **실험체**\n  - 루치아 하향: 레벨 당 체력 81 → 78\n  - 마커스 상향: R 지각변동 계수 공격력 70% → 85%\n- **시스템·맵**\n  - 시즌 13 날씨에 맞춰 부쉬 배치를 조정했어요. 암시야가 겹치는 부쉬는 없애고, 작은 부쉬는 키웠어요.\n  - 휴대용 안전지대 설치 반경이 4.5m → 3.5m로 줄고, 다른 설치물 근처에도 놓을 수 있게 됐어요.\n  - 기본 공격 판정을 정리했어요. 기존 실험체의 판정은 최대한 유지했어요.\n  - 13.0부터 나오는 에피소드의 시나리오 보상은 없어졌어요. 이전 에피소드 보상은 그대로예요.\n  - 시즌 12 컬렉션이 종료되고, 박스·분해 구성품과 확률이 바뀌었어요.\n  - 수박 음식 아이템이 삭제됐어요.\n\n13.0 이후에도 13.0a, 13.0b 핫픽스가 나왔어요. 최신 패치는 13.2b예요.\n\n📌 기준: 13.0 패치 (2026-11-12)",
+   "tools": [
+    "graph__search_patch_text",
+    "graph__search_patch_text",
+    "graph__search_patch_semantics"
+   ],
+   "input_tokens": 42673,
+   "output_tokens": 1371,
+   "seconds": 10.208942133933306,
+   "verdict": "wrong",
+   "hallucination": false,
+   "reason": "정답 실험체 7명(니아, 다니엘, 루치아, 루크, 마커스, 유민, 이슈트반) 중 답이 다룬 것은 루치아와 마커스 2명뿐이라 약 29%로, 30% 미만 기준에 따라 wrong입니다. 언급한 수치는 원본 기록과 일치합니다(루치아 레벨 당 체력 81→78, 마커스 R 계수 70%→85%, 포이즌드 스킬 증폭 62→63). 목록 밖 실험체를 13.0에서 바뀌었다고 주장하지도 않았습니다. 부쉬 조정, 휴대용 안전지대, 기본 공격 판정, 시나리오 보상, 수박 삭제 같은 시스템 내용과 날짜의 연도는 확인할 수 없지만, 기록과 어긋나지 않으므로 환각으로 보지 않습니다.",
+   "auto": {
+    "recall": 0.2857142857142857,
+    "extra_characters": [
+     "리오",
+     "이바"
+    ]
+   },
+   "old": {
+    "verdict": "wrong",
+    "hallucination": false
+   }
+  },
+  {
+   "qid": "B4",
+   "category": "patch_summary",
+   "system": "graph_full",
+   "text": "**13.0 패치 주요 변경 (2026-11-12)**\n\n**실험체**\n- **니아**: P(K.O.) 중첩당 피해 상향, 권총 숙련 공격 속도 상향\n- **마커스**: R(지각변동) 공격력 계수 70%→85% 상향\n- **이슈트반**: W(양자 얽힘) 다른 가능성 회복량 상향\n- **루크**: 음식·항공 보급 상자 삭제에 따라 청소 완료 중첩 획득량 증가\n- **다니엘**: 단검 숙련 기본 공격 증폭 하향\n- **루치아**: 레벨당 체력 81→78 하향\n- **유민**: 아르카나 숙련 스킬 증폭 하향, E(경운) 피해 하향\n\n**아이템**\n- **신규**: 펄스 자켓(영웅), 제너레이터·제왕의 투구·아이보리 스텝(전설), 이글 아이·트윈보우에 쿨다운 감소 추가\n- **하향**: 트윈보우·이글 아이 공격 속도 하향, 월왕구천 공격력 27→15, 아흐라만의 손길 스킬 증폭·쿨다운 감소 하향, 미라지 워커 공격 속도 삭제\n- **조정**: 고스트·슈팅스타 자켓·백우선·파초선·에메랄드 타블렛 고유 효과 개편, 클라다 반지 주는 회복 10%→6%\n- **조합식**: 홀스터 톤파, 틴달로스의 팔찌, 기사의 신조 등 변경\n\n**특성·지역**\n- 담금질: 방어력 획득 주기 80초→40초\n- 코인 토스: 크레딧 획득 12/7→10/5\n- 모든 지역 아이템 상자 10칸→12칸\n\n**모드 전용**\n- 럼블 아웃 실험체 보정(궁극기 쿨다운 감소 30% 등)이 있지만 일반 랭크에는 적용되지 않습니다.\n\n지역별 아이템 드롭 목록 등 일부 내용은 응답 길이 제한으로 생략됐어요. 특정 실험체나 아이템을 콕 집어 물어보시면 자세히 찾아볼게요.\n\n📌 기준: 13.0 패치 (2026-11-12)",
+   "tools": [
+    "patchnotes__get_patch_notes"
+   ],
+   "input_tokens": 30101,
+   "output_tokens": 1823,
+   "seconds": 8.465768648311496,
+   "verdict": "correct",
+   "hallucination": false,
+   "reason": "정답 실험체 7명(니아, 다니엘, 루치아, 루크, 마커스, 유민, 이슈트반)을 모두 다뤄 커버리지가 100%입니다. 실험체 수치는 원본 기록과 일치합니다(니아 K.O. 중첩·권총 공속 상향, 마커스 R 계수 70→85%, 이슈트반 W 다른 가능성 회복 상향, 루크 청소 완료 중첩 획득량 증가, 다니엘 단검 숙련 하향, 루치아 레벨당 체력 81→78, 유민 아르카나 숙련·E 피해 하향). 아이템 변경도 기록과 일치합니다(펄스 자켓, 제너레이터, 제왕의 투구, 아이보리 스텝, 이글 아이, 트윈보우, 월왕구천, 아흐라만의 손길, 미라지 워커, 고스트, 슈팅스타 자켓). 다음 내용은 원본 기록에 없어 확인 불가이지만 기록과 어긋나지 않아 환각으로 보지 않습니다: 루크 변경 사유로 든 보급 상자 삭제, 백우선·파초선·에메랄드 타블렛·클라다 반지·조합식 변경, 특성·지역 변경, 패치 날짜.",
+   "auto": {
+    "recall": 1.0,
+    "extra_characters": []
+   },
+   "old": {
+    "verdict": "correct",
+    "hallucination": false
+   }
+  }
+ ],
+ "seconds": 578.4865550585091,
+ "rejudged_from": "eval/results/answers_run1_before_fix.json"
+}

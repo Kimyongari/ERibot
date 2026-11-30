@@ -1,0 +1,309 @@
+<title>에리봇 GraphRAG 평가</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* 레이아웃: 한 줄 읽기 폭(760px) 본문 + 표·차트는 같은 폭, 섹션마다 '질문 → 수치 → 해석' 순서 */
+:root {
+  --bg: #f6f8f9;
+  --surface: #ffffff;
+  --fg: #16212b;
+  --muted: #5b6b78;
+  --line: #d9e1e6;
+  --accent: #0b7a75;          /* 운영 GraphRAG */
+  --accent-soft: #6fb7b1;     /* 그래프 도구만 */
+  --base-2: #8a9aa8;          /* 하이브리드 RAG */
+  --base-1: #c3cdd5;          /* 벡터 RAG */
+  --warn: #b5562f;
+  --track: #e9eef1;
+  --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f161c; --surface: #16212a; --fg: #e3eaef; --muted: #93a3b0; --line: #283642;
+    --accent: #3fc1b8; --accent-soft: #2a7f7a; --base-2: #6d7f8d; --base-1: #3d4c58; --warn: #e08a63; --track: #1f2c36;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f161c; --surface: #16212a; --fg: #e3eaef; --muted: #93a3b0; --line: #283642;
+  --accent: #3fc1b8; --accent-soft: #2a7f7a; --base-2: #6d7f8d; --base-1: #3d4c58; --warn: #e08a63; --track: #1f2c36;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.7;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 64px;
+}
+.wrap { max-width: 760px; margin: 0 auto; }
+header { padding-block: 48px 24px; border-bottom: 1px solid var(--line); }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.25; margin: 8px 0 12px; font-weight: 700; text-wrap: balance; }
+h2 { font-size: 22px; line-height: 1.4; margin: 0 0 8px; font-weight: 700; text-wrap: balance; }
+h3 { font-size: 16px; margin: 20px 0 6px; font-weight: 600; }
+p { margin: 0 0 12px; }
+.lede { font-size: 17px; color: var(--muted); max-width: 65ch; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); margin-top: 16px; }
+.meta span b { color: var(--fg); font-weight: 600; }
+section { padding-block: 40px 8px; }
+section + section { border-top: 1px solid var(--line); }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.note { font-size: 13px; color: var(--muted); }
+.key { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 24px 0 8px; }
+.key div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+.key .big { font-family: var(--font-mono); font-size: 28px; font-weight: 600; color: var(--accent); line-height: 1.2; }
+.key .lbl { font-size: 13px; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--muted); margin: 8px 0 12px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+.chart { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 12px 0; }
+.row { display: grid; grid-template-columns: minmax(110px, 190px) 1fr 56px; align-items: center; gap: 10px; min-height: 30px; }
+.row .name { font-size: 14px; }
+.row .val { font-family: var(--font-mono); font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+.bar { position: relative; height: 16px; background: var(--track); border-radius: 3px; }
+.bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
+.bar .ci { position: absolute; top: 50%; height: 2px; background: var(--fg); opacity: .55; transform: translateY(-50%); }
+.bar .ci::before, .bar .ci::after { content: ""; position: absolute; top: -5px; width: 2px; height: 12px; background: var(--fg); }
+.bar .ci::before { left: 0; } .bar .ci::after { right: 0; }
+.axis { display: grid; grid-template-columns: minmax(110px, 190px) 1fr 56px; gap: 10px; font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-top: 4px; }
+.axis .ticks { position: relative; height: 14px; }
+.axis .ticks span { position: absolute; transform: translateX(-50%); }
+.tablewrap { overflow-x: auto; margin: 12px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--surface); }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { font-weight: 600; font-size: 13px; color: var(--muted); }
+td.n, th.n { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cell { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.mini { width: 56px; height: 8px; background: var(--track); border-radius: 2px; position: relative; flex: none; }
+.mini b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; }
+.sig { font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); white-space: nowrap; }
+.sig.yes { color: var(--accent); border-color: var(--accent); }
+.forest { position: relative; height: 22px; background: var(--track); border-radius: 3px; }
+.forest .zero { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+.forest .rng { position: absolute; top: 9px; height: 4px; border-radius: 2px; }
+.forest .pt { position: absolute; top: 5px; width: 12px; height: 12px; border-radius: 50%; transform: translateX(-50%); border: 2px solid var(--surface); }
+blockquote { margin: 12px 0; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
+blockquote .who { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-family: var(--font-mono); }
+ol.steps { padding-left: 20px; margin: 8px 0 12px; }
+ol.steps li { margin-bottom: 8px; }
+ul { padding-left: 20px; margin: 8px 0 12px; }
+li { margin-bottom: 6px; }
+code { font-family: var(--font-mono); font-size: 13px; background: var(--track); padding: 1px 5px; border-radius: 4px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 560px) {
+  .pair { grid-template-columns: 1fr; }
+  .row, .axis { grid-template-columns: 96px 1fr 48px; }
+  .row .name { font-size: 13px; }
+}
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">에리봇 · 이터널 리턴 디스코드 봇 · 평가 보고서</div>
+  <h1>일반 RAG와 GraphRAG, 실제 사용자 질문으로 비교했습니다</h1>
+  <p class="lede">디스코드 사용 로그에 들어온 패치노트 질문을 바탕으로 34문항을 만들었습니다. 같은 모델과 같은 데이터에서 검색 도구만 바꾼 네 시스템을 비교했습니다. 답은 시스템 이름을 가린 채점 모델이 실제 패치 기록과 대조해 채점했습니다.</p>
+  <div class="meta">
+    <span>평가일 <b>2026-11-30</b></span>
+    <span>데이터 <b>패치 13.2 (핫픽스 포함)까지</b></span>
+    <span>답변 모델 <b>Claude Haiku 5.5</b></span>
+    <span>채점 모델 <b>Claude Opus 5.5</b></span>
+  </div>
+  <div class="key">
+    <div><div class="big num">+31%p</div><div class="lbl">운영 구성 vs 하이브리드 RAG<br>(p=0.001, 다시 돌려도 +34%p)</div></div>
+    <div><div class="big num">26% → 6%</div><div class="lbl">환각이 있는 답의 비율</div></div>
+    <div><div class="big num">20% → 94%</div><div class="lbl">파급 효과 질문 재현율<br>(그래프 탐색)</div></div>
+    <div><div class="big num">0.28 → 0.51</div><div class="lbl">의미 검색 MRR<br>(형태소 분석 BM25)</div></div>
+  </div>
+</header>
+
+<section>
+  <h2>네 시스템: 도구만 다릅니다</h2>
+  <p>모델, 시스템 프롬프트, 데이터베이스는 모두 같습니다. 검색 문서도 같은 약 1.3만 개 패치 변경 글입니다. 바꾼 것은 에이전트가 부를 수 있는 도구 목록뿐입니다.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>시스템</th><th>쓸 수 있는 도구</th></tr></thead>
+    <tbody>
+      <tr><td>벡터 RAG</td><td>임베딩(bge-m3) 유사도 상위 문서 검색</td></tr>
+      <tr><td>하이브리드 RAG</td><td>BM25 + 벡터, RRF로 결합한 검색 (실무에서 흔한 강한 기준선)</td></tr>
+      <tr><td>GraphRAG (그래프 도구)</td><td>위 + 검색 결과의 그래프 이웃 확장, 무기군·조합식 관계로 영향 대상 탐색</td></tr>
+      <tr><td><b>GraphRAG + 시점 사실 (운영)</b></td><td>위 + 패치노트 구조 도구 9종: 패치별 변경 전체, 대상의 시간순 변경 이력, 특정 버전 시점의 값 등. 실제 디스코드에서 돌아가는 구성</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">그래프는 PostgreSQL + Apache AGE(실험체·아이템·특성·패치 노드, CHANGED_IN·USES_WEAPON·CRAFTED_FROM 엣지)입니다. 시점 사실은 "이 값이 어느 버전부터 어느 버전까지 유효했나"를 구간으로 저장한 테이블입니다.</p>
+</section>
+
+<section>
+  <h2>전체 점수</h2>
+  <p>정답 1, 부분 0.5, 오답 0의 평균입니다. 막대 위의 선은 문항 단위 부트스트랩 95% 구간입니다.</p>
+  <div class="chart" id="overall"></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>시스템</th><th class="n">1회차</th><th class="n">2회차</th><th class="n">완전 정답률</th><th class="n">환각률</th><th class="n">로그 원문 9문항</th></tr></thead>
+    <tbody id="overallTable"></tbody>
+  </table></div>
+  <p class="note">2회차는 답 생성부터 채점까지 처음부터 다시 돌린 결과입니다. 로그 원문 9문항은 사용자가 친 문장 그대로입니다(예: "패치 바뀐 점", "방관이 올라갔던 신발 있어? 모든 패치에서").</p>
+</section>
+
+<section>
+  <h2>무엇이 차이를 만들었나</h2>
+  <p>같은 문항끼리 짝지어 점수 차이를 비교했습니다. 점은 차이, 막대는 95% 구간입니다. 막대가 0을 넘지 않으면 우연과 구별되지 않는다는 뜻입니다.</p>
+  <div class="chart" id="forest"></div>
+  <p><b>그래프 도구만 더한 효과(+6%p)는 이 질문들에서 유의하지 않았습니다.</b> 실제 사용자 질문은 대부분 "이번 패치에 뭐 바뀌었어?", "예전엔 얼마였어?" 같은 시점 질문입니다. 큰 향상은 버전과 시점을 구조로 다루는 도구를 함께 쓸 때 나왔습니다. 그래프 탐색 자체의 효과는 아래 파급 효과 질문에서 따로 보입니다.</p>
+</section>
+
+<section>
+  <h2>질문 유형별 점수</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>유형 (문항)</th><th class="n">벡터 RAG</th><th class="n">하이브리드 RAG</th><th class="n">그래프 도구</th><th class="n">운영 구성</th></tr></thead>
+    <tbody id="cats"></tbody>
+  </table></div>
+  <ul>
+    <li><b>패치 전체 요약.</b> 한 패치에 실험체 7~35명이 바뀌는데 텍스트 검색은 상위 8~10개 문서만 가져옵니다. 그래서 RAG는 일부만 말하거나 "밸런스 변경은 찾지 못했다"고 답합니다. 운영 구성은 그 패치의 변경 전체를 한 번에 받습니다.</li>
+    <li><b>속성·범주로 찾기.</b> "방관이 올라갔던 신발"은 부위, 속성, 방향이 모두 맞아야 합니다. 패치노트 글에는 부위가 적혀 있지 않아, RAG는 "신발인지 확정할 수 없다"고 하거나 옷·무기를 섞습니다.</li>
+    <li><b>과거 시점 값.</b> 이름이 분명한 점 조회는 RAG도 잘합니다. 그래프·시점 도구의 이득이 거의 없는 유형입니다.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>환각은 대부분 "가장 최근 변경"에서 나왔습니다</h2>
+  <p>운영 구성을 뺀 세 시스템의 환각 26건을 나눠 보면 15건이 "가장 최근 변경은 ○○ 패치"라는 틀린 단정이었습니다. 텍스트 검색은 관련 문서 몇 개만 가져오고, 모델은 그중 가장 새 문서를 최신으로 착각합니다.</p>
+  <div class="pair">
+    <blockquote><span class="who">하이브리드 RAG · "르노어 이번패치 뭐 바뀐거 있어?"</span>르노어는 이번 패치(13.2)에서 바뀐 내용을 찾지 못했어요. 가장 최근에 기록된 르노어 변경은 9.5 패치의 상향이에요.</blockquote>
+    <blockquote><span class="who">운영 구성 · 같은 질문</span>르노어는 이번 패치(13.2)에서 바뀌었어요. 달 세뇨(E) 강화 효과: 이동 속도 감소 지속 시간 1.5초 → 2초.</blockquote>
+  </div>
+  <div class="chart" id="halluc"></div>
+  <p class="note">운영 구성은 대상의 변경 이력을 시간순 전체로 주는 도구가 있어, 이 유형의 오류가 0건이었습니다. 운영 구성의 환각 2건은 정답을 찾지 못한 문항(투척 무기 쿨감, 자료에 없는 스킬 설명)에서 나왔습니다.</p>
+</section>
+
+<section>
+  <h2>관계를 따라가는 질문은 그래프가 풉니다</h2>
+  <p>"체이서가 바뀌면 영향 받는 실험체는?" 같은 12문항입니다. 정답은 게임 데이터의 무기군·조합식 관계에서 SQL로 계산했습니다. 이 사실은 어느 패치노트 글에도 직접 쓰여 있지 않습니다.</p>
+  <div class="chart" id="hop"></div>
+  <p class="note">답에 나온 실험체 집합의 재현율(자동 채점)입니다. 체이서 문항에서 두 RAG는 0명, 그래프는 정답 7명을 모두 찾았습니다.</p>
+</section>
+
+<section>
+  <h2>평가가 찾은 운영 버그</h2>
+  <p>1차 실행에서 운영 구성의 "이번 패치" 점수가 예상보다 낮았습니다. 답을 읽어 보니 원인이 분명했습니다.</p>
+  <blockquote><span class="who">수정 전 운영 구성 · "루치아 이번패치 뭐 바뀐거있니"</span>루치아는 최신 패치(13.2b)에서는 변경이 없어요. 가장 최근 조정은 그 전 패치인 13.2였습니다.</blockquote>
+  <p>13.2 본 패치 다음 날 핫픽스 13.2b가 나왔고, 봇은 '최신 패치'를 13.2b로 잡고 있었습니다. 사용자가 말하는 '이번 패치'는 본 패치와 핫픽스를 합친 것입니다. 최신 본 패치를 기준으로 핫픽스를 함께 보도록 고쳤습니다.</p>
+  <div class="chart" id="fix"></div>
+  <p class="note">대상의 이번 패치 변경 + 패치 요약 14문항, 같은 채점 기준. 수정 후 반복 실행에서도 100%였습니다.</p>
+</section>
+
+<section>
+  <h2>키워드 검색을 형태소 분석 BM25로 바꾼 효과</h2>
+  <p>키워드 검색을 단순 포함 검색(LIKE)에서 Okapi BM25로 바꿨습니다. 토큰은 한국어 형태소 분석기로 만듭니다. 분석기는 kagome + mecab-ko-dic으로, Weaviate <code>kagome_kr</code>과 같은 엔진입니다.</p>
+  <ul>
+    <li>사용자 사전: 게임 데이터의 실험체·아이템·특성·스킬 이름과 게임 용어. '쿨다운'이 '쿨/다운'으로 쪼개지지 않게 합니다.</li>
+    <li>내용어만 색인합니다: 명사, 어근, 외국어, 숫자, 동사·형용사 원형(올라갔 → 올라가). 버전 번호(11.5)는 한 토큰입니다.</li>
+    <li>질문 쪽만 줄임말을 넓힙니다: 방관 → 방어 관통, 쿨감 → 쿨다운 감소, 신발 → 다리.</li>
+  </ul>
+  <h3>의미 검색: 이름 없이 서술로 묻기 (시험용 49문항, MRR)</h3>
+  <p class="note">예: "초콜릿 먹으면 추가로 회복되던 기능을 없앤 실험체". 파라미터(k1=1.2, b=0.75)는 별도 개발용 17문항으로만 골랐습니다.</p>
+  <div class="chart" id="r2"></div>
+  <h3>"이번 패치" 질문: 관련도 검색의 한계 (10문항, Hit@1)</h3>
+  <div class="chart" id="r1"></div>
+  <p>BM25가 여기서 진 이유는 검색을 못해서가 아닙니다. 이전 LIKE는 점수가 정수라 동점이 많았고, 동점을 최신 문서부터 정렬했습니다. 그래서 우연히 시간을 알았습니다. BM25와 벡터는 관련도만 보므로 "루치아 이번패치"에 오래된 루치아 문서가 먼저 올 수 있습니다. <b>시간은 검색 점수에 기대지 말고 구조로 다뤄야 한다</b>는 결론이고, 운영 구성은 이런 질문을 버전으로 거르는 도구로 답합니다(이 유형 100%).</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>검색 지연 (평균)</th><th class="n">LIKE</th><th class="n">BM25</th><th class="n">벡터</th><th class="n">BM25+벡터</th></tr></thead>
+    <tbody><tr><td>ms</td><td class="n">206</td><td class="n"><b>71</b></td><td class="n">559</td><td class="n">589</td></tr></tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>채점을 믿을 수 있나</h2>
+  <ol class="steps">
+    <li><b>표본을 사람이 다시 봤습니다.</b> 무작위 16개 판정의 정답·부분·오답은 납득할 만했습니다. 하지만 환각 표시에 오탐이 있었습니다. 채점기가 "기록에서 확인되지 않는다"고 한 주장 14개를 DB에서 찾아보니 13개가 실제 기록에 있었습니다.</li>
+    <li><b>원인을 찾았습니다.</b> 채점기에 넘기는 원본 기록을 대상 10개, 대상당 최근 30줄로 잘라서 주고 있었습니다. 또 버그 수정·시스템 문구는 다른 항목에 저장돼 있어 보이지 않았습니다.</li>
+    <li><b>근거를 보강했습니다.</b> 원본 기록을 대상 24개로 늘리고, 답이 언급한 버전의 줄을 먼저 넣었습니다. 기록 일부만 준 대상은 '(일부)'로 표시해, 그 대상에 대한 주장은 기록과 어긋날 때만 환각으로 잡게 했습니다.</li>
+    <li><b>같은 답을 다시 채점했습니다.</b> 판정은 93%가 그대로였고, 환각 표시는 42개에서 28개로 줄었습니다. 시스템 순위와 유의성 결론은 바뀌지 않았습니다. 남은 28건은 모두 사람이 읽고, 어긋나는 실제 기록이 있음을 확인했습니다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>한계</h2>
+  <ul>
+    <li><b>문항이 34개로 적습니다.</b> 점수 구간 폭이 ±15%p 정도라, 큰 차이(+31%p)는 판단할 수 있지만 작은 차이(+6%p)는 판단할 수 없습니다.</li>
+    <li><b>채점이 LLM입니다.</b> 위의 검증을 거쳤지만 사람 채점자 여러 명의 일치도를 잰 것은 아닙니다.</li>
+    <li><b>정답을 자체 파서 데이터로 만들었습니다.</b> 그래서 속성·범주 정답은 원본 변경 줄을 전수 확인해 확정했고, 채점기에는 원본 기록을 함께 줬습니다.</li>
+    <li><b>답변 모델은 Haiku 5.5 하나입니다.</b> 더 큰 모델에서는 차이가 줄어들 수 있습니다.</li>
+    <li><b>운영 구성의 큰 향상은 '그래프 + 구조화된 시점 사실'의 결과입니다.</b> 그래프 탐색만의 효과는 파급 효과 질문에서 따로 확인했습니다.</li>
+  </ul>
+  <p class="note">설계, 문항별 결과, 재현 방법은 저장소의 <code>docs/GRAPHRAG_EVAL.md</code>와 <code>eval/results/</code>에 있습니다.</p>
+</section>
+</div>
+
+<script>
+const SYS = [
+  { key: "vec", name: "벡터 RAG", color: "var(--base-1)" },
+  { key: "hyb", name: "하이브리드 RAG", color: "var(--base-2)" },
+  { key: "gr", name: "그래프 도구", color: "var(--accent-soft)" },
+  { key: "full", name: "운영 구성", color: "var(--accent)" },
+];
+const D = {
+  score: { vec: [53, 38, 68], hyb: [60, 46, 75], gr: [66, 51, 79], full: [91, 82, 100] },
+  rep2: { vec: 46, hyb: 62, gr: 71, full: 96 },
+  strict: { vec: 44, hyb: 50, gr: 56, full: 91 },
+  hall: { vec: 24, hyb: 26, gr: 26, full: 6 },
+  log9: { vec: 56, hyb: 67, gr: 78, full: 100 },
+  cats: [
+    ["대상의 이번 패치 변경 (10)", 55, 70, 85, 100],
+    ["패치 전체 요약 (4)", 0, 12, 25, 100],
+    ["속성·범주로 찾기 (8)", 25, 25, 38, 75],
+    ["과거 시점 값 (7)", 100, 100, 93, 100],
+    ["자료에 없는 질문 (5)", 70, 80, 70, 80],
+  ],
+  pairs: [
+    { name: "운영 구성 − 하이브리드 RAG", d: 31, lo: 13, hi: 49, p: "0.001", sig: true, c: "var(--accent)" },
+    { name: "그래프 도구 − 하이브리드 RAG", d: 6, lo: -6, hi: 19, p: "0.727", sig: false, c: "var(--accent-soft)" },
+    { name: "운영 구성 − 그래프 도구", d: 25, lo: 10, hi: 40, p: "0.002", sig: true, c: "var(--accent)" },
+    { name: "하이브리드 − 벡터 RAG", d: 7, lo: 0, hi: 16, p: "0.625", sig: false, c: "var(--base-2)" },
+  ],
+  halluc: [["\"가장 최근 변경\" 틀린 단정", 15], ["조건 밖 아이템 / 있는 변경을 없다고 함", 7], ["자료에 없는 스킬 설명", 4]],
+  hop: { vec: 22, hyb: 20, gr: 94, full: 94 },
+  fix: [["수정 전", 71, "var(--base-2)"], ["수정 후", 100, "var(--accent)"]],
+  r2: [["LIKE (이전)", 0.28, "var(--base-1)"], ["벡터 bge-m3", 0.32, "var(--base-1)"], ["LIKE+벡터 (이전)", 0.39, "var(--base-2)"], ["BM25 형태소", 0.51, "var(--accent-soft)"], ["BM25+벡터", 0.51, "var(--accent)"]],
+  r1: [["LIKE (이전, 최신순 동점)", 70, "var(--base-2)"], ["BM25", 0, "var(--accent-soft)"], ["벡터", 0, "var(--base-1)"], ["BM25+벡터", 0, "var(--accent)"]],
+};
+const el = (h) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstChild; };
+function axis(max, step, fmt) {
+  let s = "";
+  for (let v = 0; v <= max + 1e-9; v += step) s += `<span style="left:${(v / max) * 100}%">${fmt(v)}</span>`;
+  return `<div class="axis"><span></span><div class="ticks">${s}</div><span></span></div>`;
+}
+function bars(id, rows, max, fmt, step) {
+  const box = document.getElementById(id);
+  let h = "";
+  for (const r of rows) {
+    const ci = r.ci ? `<span class="ci" style="left:${(r.ci[0] / max) * 100}%;width:${((r.ci[1] - r.ci[0]) / max) * 100}%"></span>` : "";
+    h += `<div class="row"><span class="name">${r.name}</span><div class="bar"><span class="fill" style="width:${(r.v / max) * 100}%;background:${r.color}"></span>${ci}</div><span class="val">${fmt(r.v)}</span></div>`;
+  }
+  box.innerHTML = h + axis(max, step, fmt);
+}
+const pct = (v) => `${Math.round(v)}%`;
+bars("overall", SYS.map((s) => ({ name: s.name, v: D.score[s.key][0], ci: D.score[s.key].slice(1), color: s.color })), 100, pct, 25);
+document.getElementById("overallTable").innerHTML = SYS.map((s) =>
+  `<tr><td>${s.name}</td><td class="n">${D.score[s.key][0]}%</td><td class="n">${D.rep2[s.key]}%</td><td class="n">${D.strict[s.key]}%</td><td class="n">${D.hall[s.key]}%</td><td class="n">${D.log9[s.key]}%</td></tr>`).join("");
+
+(function forest() {
+  const lo = -20, hi = 60, span = hi - lo, x = (v) => ((v - lo) / span) * 100;
+  let h = "";
+  for (const p of D.pairs) {
+    h += `<div class="row"><span class="name">${p.name}</span><div class="forest"><span class="zero" style="left:${x(0)}%"></span><span class="rng" style="left:${x(p.lo)}%;width:${x(p.hi) - x(p.lo)}%;background:${p.c}"></span><span class="pt" style="left:${x(p.d)}%;background:${p.c}"></span></div><span class="val">${p.d > 0 ? "+" : ""}${p.d}%p</span></div>`;
+  }
+  let t = "";
+  for (let v = lo; v <= hi; v += 20) t += `<span style="left:${x(v)}%">${v > 0 ? "+" : ""}${v}</span>`;
+  h += `<div class="axis"><span></span><div class="ticks">${t}</div><span></span></div>`;
+  h += `<div class="legend" style="margin-top:12px">${D.pairs.map((p) => `<span>${p.name}: <span class="sig ${p.sig ? "yes" : ""}">p=${p.p}</span></span>`).join("")}</div>`;
+  document.getElementById("forest").innerHTML = h;
+})();
+
+document.getElementById("cats").innerHTML = D.cats.map((c) =>
+  `<tr><td>${c[0]}</td>${c.slice(1).map((v, i) => `<td class="n"><div class="cell"><span>${v}%</span><span class="mini"><b style="width:${v}%;background:${SYS[i].color}"></b></span></div></td>`).join("")}</tr>`).join("");
+
+bars("halluc", D.halluc.map(([n, v]) => ({ name: n, v, color: "var(--warn)" })), 16, (v) => `${Math.round(v)}건`, 4);
+bars("hop", SYS.map((s) => ({ name: s.name, v: D.hop[s.key], color: s.color })), 100, pct, 25);
+bars("fix", D.fix.map(([n, v, c]) => ({ name: `운영 구성 ${n}`, v, color: c })), 100, pct, 25);
+bars("r2", D.r2.map(([n, v, c]) => ({ name: n, v, color: c })), 0.6, (v) => v.toFixed(2), 0.2);
+bars("r1", D.r1.map(([n, v, c]) => ({ name: n, v, color: c })), 100, pct, 25);
+</script>

@@ -17,6 +17,7 @@ from discord.ext import commands, tasks
 from erbot import __version__
 from erbot.app import App
 from erbot.discord_bot.commands import register_commands
+from erbot.discord_bot.feedback import FeedbackBox
 from erbot.discord_bot.memory import ConversationMemory
 from erbot.discord_bot.messages import HELP_TEXT, split_message
 from erbot.discord_bot.usage import UsageEvent, UsageLog, event_from
@@ -34,6 +35,7 @@ class ErBot(commands.Bot):
         self.app = app
         self.memory = ConversationMemory()
         self.usage = UsageLog(app.conn)
+        self.feedback = FeedbackBox(app.conn)
         self._last_question: dict[int, float] = {}
         self._meta_runner = None     # 메타 수집 순환(모드별 출발점·DB 연결을 실행 사이에 이어 씀, 메모리에만)
 
@@ -48,6 +50,17 @@ class ErBot(commands.Bot):
     async def on_ready(self) -> None:
         log.info("로그인: %s (서버 %d곳)", self.user, len(self.guilds))
         await self.change_presence(activity=discord.Game(name=f"/대화 · /전적 | v{__version__}"))
+
+    async def notify_owner(self, text: str) -> bool:
+        """봇 주인(디스코드 앱 소유자, 팀이면 팀 소유자)에게 DM. 실패하면 False."""
+        try:
+            info = await self.application_info()
+            owner = info.team.owner if info.team and info.team.owner else info.owner
+            await owner.send(text[:1900])
+            return True
+        except Exception:
+            log.exception("개발자 DM 실패")
+            return False
 
     @tasks.loop(hours=6)
     async def periodic_sync(self) -> None:

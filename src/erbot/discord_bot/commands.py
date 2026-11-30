@@ -1,4 +1,4 @@
-"""슬래시 명령: 기능 두 가지를 채널 공개와 나만 보기로 나눠 네 개.
+"""슬래시 명령: 기능 두 가지를 채널 공개와 나만 보기로 나눠 네 개 + /개선사항.
 
 /대화, /대화-나만보기: 에이전트(Claude)가 질문을 읽고 MCP 도구(패치노트, 시점 수치, 변경 이력, 맞춤 브리핑,
        파급 효과, 의미 검색, 전적, 통계)를 골라 답합니다.
@@ -6,6 +6,7 @@
 나만 보기는 답이 그 사람에게만 보입니다(분석이 채팅창에 그대로 올라오는 걸 부담스러워하는 사람용).
 디스코드 명령 이름에는 괄호를 쓸 수 없어 '-나만보기'로 붙였습니다.
 멘션이나 DM으로 말을 걸어도 /대화와 같은 에이전트가 답합니다.
+/개선사항: 이용자가 바라는 점을 개발자에게 보냅니다(DB에 저장 + 봇 주인에게 DM, feedback.py).
 """
 
 import io
@@ -17,6 +18,7 @@ import discord
 from discord import app_commands
 
 from erbot.common.er_api import ErApiError
+from erbot.discord_bot.feedback import DAILY_LIMIT, MAX_LEN, Feedback, owner_message
 from erbot.discord_bot.messages import CARD_FILENAME, report_embed, split_message
 from erbot.discord_bot.usage import event_from
 from erbot.records.card import FontNotFound, render_report_card
@@ -108,3 +110,30 @@ def register_commands(bot: "ErBot") -> None:
         else:
             await interaction.followup.send(embed=embed, ephemeral=not public)
         return "ok"
+
+    @tree.command(name="개선사항",
+                  description="에리봇이 이렇게 바뀌었으면 좋겠다는 의견을 개발자에게 보내기 (나에게만 보여요)")
+    @app_commands.rename(text="내용")
+    @app_commands.describe(text="예) 전적 카드에 최근 10판만 보는 옵션이 있으면 좋겠어요")
+    async def feedback(interaction: discord.Interaction, text: app_commands.Range[str, 2, MAX_LEN]) -> None:
+        await _feedback(interaction, text)
+
+    async def _feedback(interaction: discord.Interaction, text: str) -> None:
+        await interaction.response.defer(thinking=True, ephemeral=True)
+        box = bot.feedback
+        if box.db is None:
+            await interaction.followup.send("지금은 개선사항을 받을 수 없어요. 잠시 뒤 다시 보내 주세요.",
+                                            ephemeral=True)
+            return
+        if box.today_count(interaction.user.id) >= DAILY_LIMIT:
+            await interaction.followup.send(
+                f"개선사항은 하루 {DAILY_LIMIT}건까지 보낼 수 있어요. 내일 다시 보내 주세요.", ephemeral=True)
+            return
+        guild = interaction.guild
+        f = Feedback(interaction.user.id, str(interaction.user), guild.id if guild else None,
+                     guild.name if guild else None, interaction.channel_id, text.strip())
+        fid = box.save(f)
+        if fid is not None and await bot.notify_owner(owner_message(fid, f)):
+            box.mark_notified(fid)
+        await interaction.followup.send(
+            f"개발자에게 전달했어요. 고마워요! (디스코드 이름과 함께 전달돼요)\n> {f.text[:300]}", ephemeral=True)

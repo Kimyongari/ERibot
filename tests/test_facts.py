@@ -116,3 +116,17 @@ def test_search_changes_by_item_slot(conn):
     assert "변경 기록이 없습니다" in queries.search_changes(conn, "피해", slot="머리")
     assert "[아이템·무기] 시험 공" in queries.search_changes(conn, "공격력")
     assert "부위 다리" in queries.find_entities(conn, "시험 갑옷")
+
+
+def test_this_patch_means_base_patch_plus_hotfixes(conn):
+    from erbot.app import latest_patch_label
+    from erbot.patchnotes.repository import PatchNoteRepository
+    from tests.kg_fixture import seed
+
+    seed(conn)
+    conn.execute("INSERT INTO pn_patch(article_id, version, title, kind, published_at, updated_at, url, content_hash,"
+                 " parsed_at) VALUES (99, '3.0a', '3.0a 핫픽스', 'hotfix', '2025-03-05', '2025-03-05', '', '', '')")
+    repo = PatchNoteRepository(conn)
+    assert repo.latest_base_version() == "3.0"                       # 핫픽스가 최신이어도 본 패치
+    assert [a["version"] for a in repo.articles_for("latest")] == ["3.0", "3.0a"]
+    assert latest_patch_label(conn).startswith("3.0 패치") and "핫픽스 3.0a 포함" in latest_patch_label(conn)

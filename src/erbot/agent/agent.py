@@ -25,6 +25,8 @@ PATCH_TOOL_PREFIXES = ("patchnotes__", "graph__")
 # 이름이 무엇인지 확인만 하는 도구: 이것만 쓴 답(예: 닉네임 못 찾음)에는 기준 버전 줄을 붙이지 않음
 NAME_CHECK_TOOLS = {"patchnotes__find_entities", "meta__find_entities", "graph__find_entities"}
 TOOL_ERROR_PREFIX = "[도구 오류]"
+# 평가에서 '일반 RAG'를 흉내 내는 도구. 운영에서는 숨기고(allowed_tools=None), 평가에서만 이름으로 켭니다
+EVAL_ONLY_TOOLS = {"graph__search_patch_text", "graph__search_patch_vector"}
 
 
 def ensure_version_footer(text: str, tools_used: list[str], latest: str | None) -> str:
@@ -57,8 +59,9 @@ class Agent:
         self.effort = effort
 
     def _tools(self) -> list[dict]:
-        return [t for t in self.hub.anthropic_tools()
-                if self.allowed_tools is None or t["name"] in self.allowed_tools]
+        if self.allowed_tools is None:
+            return [t for t in self.hub.anthropic_tools() if t["name"] not in EVAL_ONLY_TOOLS]
+        return [t for t in self.hub.anthropic_tools() if t["name"] in self.allowed_tools]
 
     async def _create(self, system: list[dict], messages: list[dict], tools: list[dict], **extra):
         return await self.llm.messages.create(

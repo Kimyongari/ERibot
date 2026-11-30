@@ -1,6 +1,6 @@
 [project]
 name = "erbot"
-version = "0.3"
+version = "0.3.1"
 description = "이터널 리턴 패치노트·전적 디스코드 봇 (기능별 MCP 도구 + LLM 에이전트)"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -39,3 +39,8 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# 평가 채점 기준은 한국어 긴 문장(프롬프트 데이터)이라 줄 길이를 보지 않습니다
+"src/erbot/evaluation/rag_vs_graph.py" = ["E501"]
+"src/erbot/evaluation/report.py" = ["E501"]

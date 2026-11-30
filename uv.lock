@@ -489,7 +489,7 @@ wheels = [
 
 [[package]]
 name = "erbot"
-version = "0.3"
+version = "0.3.1"
 source = { editable = "." }
 dependencies = [
     { name = "anthropic" },

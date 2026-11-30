@@ -146,15 +146,23 @@ class PatchNoteRepository:
             (limit,),
         ).fetchall()
 
+    def latest_base_version(self) -> str | None:
+        """가장 최근 본 패치 버전(핫픽스 제외, 예: 13.2b가 최신이어도 13.2)."""
+        row = self.conn.execute(
+            "SELECT version FROM pn_patch WHERE kind = 'patch' AND version ~ '^[0-9]+[.][0-9]+$'"
+            " ORDER BY published_at DESC, article_id DESC LIMIT 1").fetchone()
+        return row["version"] if row else None
+
     def articles_for(self, version: str) -> list[Row]:
         """버전(13.1), 'latest', 또는 제목 일부로 글을 찾습니다."""
-        if version.strip().lower() in ("latest", "최신", ""):
-            latest = self.conn.execute(
-                "SELECT version FROM pn_patch WHERE version IS NOT NULL"
-                " ORDER BY published_at DESC, article_id DESC LIMIT 1").fetchone()
-            if not latest:
+        if version.strip().lower() in ("latest", "최신", "이번", ""):
+            # '이번 패치' = 최신 본 패치 + 그 뒤의 핫픽스(13.2, 13.2a, 13.2b). 핫픽스만 보면 본 패치 변경을 놓침
+            base = self.latest_base_version()
+            if not base:
                 return []
-            version = latest["version"]
+            return self.conn.execute(
+                "SELECT * FROM pn_patch WHERE version ~ %s ORDER BY published_at, article_id",
+                (f"^{re.escape(base)}[a-z]?$",)).fetchall()
         rows = self.conn.execute(
             "SELECT * FROM pn_patch WHERE version = %s ORDER BY article_id", (version.strip(),)).fetchall()
         if rows:

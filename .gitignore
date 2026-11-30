@@ -6,3 +6,4 @@ __pycache__/
 .ruff_cache/
 data/
 assets/er/
+tools/kagome_ko/kagome-ko*

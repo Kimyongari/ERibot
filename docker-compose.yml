@@ -21,7 +21,7 @@ services:
       # 전적 카드용 이터널 리턴 공식 팬키트 이미지(저장소에 넣지 않고 서버에만 둠, records/icons.py)
       - ./assets/er:/app/assets/er:ro
     networks: [default, common]
-    mem_limit: 1g        # 봇 + MCP 서버 3개(하위 프로세스) + 그래프 재구성
+    mem_limit: 1536m     # 봇 + MCP 서버 3개(하위 프로세스) + 그래프 재구성 + 형태소 분석기(약 310MB)
     cpus: 0.5
     logging:
       driver: json-file
