@@ -260,10 +260,10 @@ CREATE TABLE IF NOT EXISTS bot_feedback (
     guild_id    BIGINT,
     guild_name  TEXT,
     channel_id  BIGINT,
-    text        TEXT NOT NULL,
-    notified    BOOLEAN NOT NULL DEFAULT false   -- 개발자에게 DM을 보냈는지
+    text        TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS bot_feedback_user ON bot_feedback(user_id, at);
+ALTER TABLE bot_feedback DROP COLUMN IF EXISTS notified;   -- 예전 DM 알림 표시(DM을 없애며 뺌)
 
 -- 개발자 코멘트(변경 의도)
 CREATE TABLE IF NOT EXISTS pn_comment (

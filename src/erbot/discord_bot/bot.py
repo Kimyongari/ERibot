@@ -51,17 +51,6 @@ class ErBot(commands.Bot):
         log.info("로그인: %s (서버 %d곳)", self.user, len(self.guilds))
         await self.change_presence(activity=discord.Game(name=f"/대화 · /전적 | v{__version__}"))
 
-    async def notify_owner(self, text: str) -> bool:
-        """봇 주인(디스코드 앱 소유자, 팀이면 팀 소유자)에게 DM. 실패하면 False."""
-        try:
-            info = await self.application_info()
-            owner = info.team.owner if info.team and info.team.owner else info.owner
-            await owner.send(text[:1900])
-            return True
-        except Exception:
-            log.exception("개발자 DM 실패")
-            return False
-
     @tasks.loop(hours=6)
     async def periodic_sync(self) -> None:
         try:
