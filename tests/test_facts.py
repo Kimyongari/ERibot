@@ -102,3 +102,17 @@ def test_change_history_narrows_by_skill_slot(facts_db):
     explicit = queries.change_history(facts_db, "테스트맨", skill="Q")
     for text in (by_slot, explicit):
         assert "스킬 '(Q)' 관련만" in text and "쿨다운" in text and "기본 체력" not in text
+
+
+def test_search_changes_by_item_slot(conn):
+    from erbot.patchnotes import queries
+    from tests.kg_fixture import seed
+
+    seed(conn)
+    conn.execute("UPDATE gd_item SET armor_type = 'Leg' WHERE code = 300")   # 시험 갑옷을 신발로
+    conn.execute("UPDATE pn_entity SET code = NULL WHERE name = '시험 갑옷'")  # 코드가 없어도 이름으로 찾음
+    shoes = queries.search_changes(conn, "피해", slot="다리")
+    assert "[아이템·다리(신발)] 시험 갑옷" in shoes and "부위 '다리'" in shoes
+    assert "변경 기록이 없습니다" in queries.search_changes(conn, "피해", slot="머리")
+    assert "[아이템·무기] 시험 공" in queries.search_changes(conn, "공격력")
+    assert "부위 다리" in queries.find_entities(conn, "시험 갑옷")

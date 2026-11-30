@@ -20,7 +20,7 @@ MAX_ANSWER = 3000
 
 @dataclass
 class UsageEvent:
-    kind: str                       # ask(/질문) / mention / dm / record(/전적)
+    kind: str                       # ask(/대화) / ask_private / mention / dm / record(/전적) / record_private
     user_id: int
     user_name: str | None = None
     guild_id: int | None = None
@@ -74,7 +74,8 @@ class UsageLog:
             return 0
 
 
-KIND_KO = {"ask": "/질문", "mention": "멘션", "dm": "DM", "record": "/전적"}
+KIND_KO = {"ask": "/대화", "ask_private": "/대화-나만보기", "mention": "멘션", "dm": "DM", "record": "/전적",
+           "record_private": "/전적-나만보기"}
 
 
 def report(db: Database, days: int = 7, recent: int = 20, tz=None) -> str:

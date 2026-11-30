@@ -205,7 +205,7 @@ def _draw_row(img: Image.Image, d: ImageDraw.ImageDraw, m: MatchRecord, y: int, 
     top, bottom = y + 11, y + 36
 
     d.text((PAD, y + 7), f"#{m.rank}", font=f["big"], fill=color if color != GRAY else TEXT)
-    if m.game_id:   # 경기 번호: '/질문 68159308 피드백해줘'로 한 판 분석에 씀
+    if m.game_id:   # 경기 번호: '/대화 68159308 피드백해줘'로 한 판 분석에 씀
         d.text((PAD, y + 40), str(m.game_id), font=f["tiny"], fill=SUB)
     d.text((100, top), m.mode, font=f["mid_b"], fill=TEXT)
     d.text((100, bottom), f"{ago(m.started_at)} · {m.minutes}분", font=f["small"], fill=SUB)

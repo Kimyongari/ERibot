@@ -39,6 +39,16 @@ class Resolution:
     candidates: list[Row] = field(default_factory=list)
 
 
+# 아이템 엔티티(e)의 장비 부위: 코드로 먼저, 코드가 없으면 한국어 이름으로 게임 데이터에서 찾음
+ITEM_SLOT_SQL = (
+    "SELECT CASE WHEN gi.kind = 'ItemWeapon' THEN '무기' WHEN gi.armor_type = 'Chest' THEN '옷'"
+    " WHEN gi.armor_type = 'Head' THEN '머리' WHEN gi.armor_type = 'Arm' THEN '팔'"
+    " WHEN gi.armor_type = 'Leg' THEN '다리' END AS slot FROM gd_item gi"
+    " WHERE gi.code = e.code OR gi.code IN (SELECT substr(l.key, 11)::int FROM gd_l10n l"
+    " WHERE l.key LIKE 'Item/Name/%%' AND l.value = e.name AND substr(l.key, 11) ~ '^[0-9]+$')"
+    " ORDER BY (gi.code = e.code) DESC LIMIT 1")
+
+
 class PatchNoteRepository:
     def __init__(self, conn: Database) -> None:
         self.conn = conn
@@ -240,7 +250,9 @@ class PatchNoteRepository:
             "SELECT COUNT(DISTINCT article_id) FROM pn_change WHERE entity_id = %s", (entity_id,)).fetchone()[0]
 
     def search(self, keyword: str, entity_type: str | None = None, version: str | None = None,
-               limit: int = 30) -> list[Row]:
+               limit: int = 30, slot: str | None = None) -> list[Row]:
+        """slot: 무기/옷/머리/팔/다리. 아이템 부위는 게임 데이터(gd_item)에서 코드로,
+        코드가 없으면 이름으로 찾습니다."""
         like = f"%{keyword.strip()}%"
         params: list = [like] * 5
         extra = ""
@@ -250,13 +262,23 @@ class PatchNoteRepository:
         if version:
             extra += " AND p.version = %s"
             params.append(version)
+        if slot:
+            extra += " AND it.slot = %s"
+            params.append(slot)
         params.append(limit)
         return self.conn.execute(
-            "SELECT c.*, e.type AS entity_type, e.name AS entity_name, p.version, p.title, p.published_at"
+            "SELECT c.*, e.type AS entity_type, e.name AS entity_name, p.version, p.title, p.published_at,"
+            " it.slot AS item_slot"
             " FROM pn_change c JOIN pn_entity e ON e.id = c.entity_id JOIN pn_patch p ON p.article_id = c.article_id"
+            f" LEFT JOIN LATERAL ({ITEM_SLOT_SQL}) it ON e.type = 'item'"
             f" WHERE (c.text ILIKE %s OR c.target ILIKE %s OR e.name ILIKE %s"
             f" OR c.category ILIKE %s OR c.section ILIKE %s){extra}"
             " ORDER BY p.published_at DESC, c.seq, c.id LIMIT %s", params).fetchall()
+
+    def item_slot(self, code: int | None, name: str) -> str | None:
+        sql = ITEM_SLOT_SQL.replace("e.code", "%s").replace("e.name", "%s")   # 자리: 코드, 이름, 코드
+        row = self.conn.execute(f"SELECT slot FROM ({sql}) x", (code, name, code)).fetchone()
+        return row[0] if row else None
 
     def entity_names(self, entity_type: str | None, prefix: str, limit: int = 25) -> list[str]:
         sql = "SELECT e.name FROM pn_entity e JOIN pn_change c ON c.entity_id = e.id WHERE e.name ILIKE %s"

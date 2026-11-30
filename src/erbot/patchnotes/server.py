@@ -57,12 +57,14 @@ def get_change_history(name: str, entity_type: EntityType | None = None, limit_p
 
 @mcp.tool()
 def search_changes(keyword: str, entity_type: EntityType | None = None, version: str | None = None,
-                   limit: int = 30) -> str:
+                   limit: int = 30, slot: Literal["무기", "옷", "머리", "팔", "다리"] | None = None) -> str:
     """변경 내용(본문, 세부 대상, 대상 이름, 분류·섹션)에 키워드가 들어간 줄을 찾습니다.
     예) '쿨다운', '이동 속도', '삭제'. 어떤 대상인지 모르는 질문(예: '이동 속도 너프된 거 뭐 있어?')에 씁니다.
     모드 전용 보정은 모드 이름('코발트 프로토콜', '럼블 아웃')으로 찾고 version으로 좁히세요.
-    결과의 '(모드 전용: …)'은 일반 랭크에 적용되지 않는 줄입니다."""
-    return queries.search_changes(_conn(), keyword, entity_type, version, limit)
+    결과의 '(모드 전용: …)'은 일반 랭크에 적용되지 않는 줄입니다.
+    slot: 장비 부위로 거름. 신발 = '다리', 모자·투구 = '머리', 팔찌·장신구 = '팔', 갑옷·옷 = '옷'.
+    예) '방관 올라간 신발' -> keyword='방어 관통', slot='다리'. 결과의 [아이템·다리] 표시가 그 장비의 부위입니다."""
+    return queries.search_changes(_conn(), keyword, entity_type, version, limit, slot)
 
 
 @mcp.tool()

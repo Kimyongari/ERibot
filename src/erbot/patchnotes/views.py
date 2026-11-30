@@ -98,6 +98,9 @@ def render_search(keyword: str, rows: list[Row]) -> str:
     out = [f"'{keyword}' 검색 결과 {len(rows)}건 (최신순):"]
     for r in rows:
         label = ENTITY_LABELS.get(r["entity_type"], r["entity_type"])
+        slot = r["item_slot"] if "item_slot" in r.columns else None
+        if slot:
+            label += f"·{slot}" + ("(신발)" if slot == "다리" else "")
         target = f"[{r['target']}] " if r["target"] else ""
         place = f"{r['category']} {r['section']}".strip()
         mode = f"(모드 전용: {place}) " if is_mode_category(place) else ""

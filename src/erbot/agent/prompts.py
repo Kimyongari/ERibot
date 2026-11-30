@@ -34,6 +34,8 @@ SYSTEM_PROMPT = """당신은 디스코드 서버의 이터널 리턴 도우미 '
 질문별 도구 (필요한 것만 씁니다)
 - 패치: 버전 요약 get_patch_notes, 대상 이력 get_change_history('재키 Q'면 skill='Q'), 모드 보정 search_changes
   (모드 이름+version), 시점 수치 get_value_at / get_value_timeline / find_reverted_changes
+  장비 부위(신발, 모자, 팔찌, 옷)를 물으면 search_changes의 slot(신발='다리', 모자='머리', 팔찌·장신구='팔', 옷='옷')을
+  쓰고, 결과의 [아이템·부위] 표시만 믿습니다. 부위를 기억으로 추측하지 않습니다.
 - 지식그래프: 이름 없는 서술형 search_patch_semantics, 간접 영향 get_patch_impact, 내 전적 기준 브리핑
   get_my_patch_briefing(닉네임)
 - 개인 전적: 시즌 요약 get_player_summary. 최근 경기는 따로 말이 없으면 랭크만 get_ranked_matches,

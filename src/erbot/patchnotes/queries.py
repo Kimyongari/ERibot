@@ -57,9 +57,14 @@ def change_history(conn: Database, name: str, entity_type: str | None = None,
 
 
 def search_changes(conn: Database, keyword: str, entity_type: str | None = None,
-                   version: str | None = None, limit: int = 30) -> str:
-    rows = PatchNoteRepository(conn).search(keyword, entity_type, version, max(1, min(limit, 60)))
-    return views.render_search(keyword, rows)
+                   version: str | None = None, limit: int = 30, slot: str | None = None) -> str:
+    rows = PatchNoteRepository(conn).search(keyword, entity_type, version, max(1, min(limit, 60)), slot)
+    text = views.render_search(keyword, rows)
+    if slot and rows:
+        text += f"\n(부위 '{slot}' 장비만 거름. 부위는 게임 데이터 기준)"
+    elif slot:
+        text = f"'{keyword}'가 들어간 '{slot}' 부위 장비의 변경 기록이 없습니다."
+    return text
 
 
 def find_entities(conn: Database, query: str, entity_type: str | None = None) -> str:
@@ -68,7 +73,11 @@ def find_entities(conn: Database, query: str, entity_type: str | None = None) ->
         return views.render_candidates(query, resolution.candidates)
     e = resolution.entity
     extra = f", 스킬 '{resolution.skill}'의 주인" if resolution.skill else ""
-    return f"찾음: {e['name']} ({ENTITY_LABELS.get(e['type'], e['type'])}, 변경 {e['changes']}줄{extra})"
+    label = ENTITY_LABELS.get(e["type"], e["type"])
+    if e["type"] == "item" and (slot := PatchNoteRepository(conn).item_slot(e["code"] if "code" in e.columns else None,
+                                                                          e["name"])):
+        label += f"·부위 {slot}"
+    return f"찾음: {e['name']} ({label}, 변경 {e['changes']}줄{extra})"
 
 
 def character_info(conn: Database, name: str) -> str:

@@ -31,6 +31,10 @@ async def sync_gamedata(conn: Database, api: ErApiClient, *, force: bool = False
     hashes = await api.data_hash()
     stored = {r["name"]: r["hash"] for r in conn.execute("SELECT name, hash FROM gd_table_hash")}
     changed = [t for t in SYNC_TABLES if force or hashes.get(t) != stored.get(t)]
+    # 방어구 부위 칸을 나중에 추가해서, 비어 있으면 해시가 같아도 방어구 표를 다시 받음
+    if "ItemArmor" not in changed and conn.execute(
+            "SELECT 1 FROM gd_item WHERE kind = 'ItemArmor' AND armor_type IS NULL LIMIT 1").fetchone():
+        changed.append("ItemArmor")
     refresh_l10n = force or bool(changed) or _l10n_is_stale(conn)
 
     tables = {}
@@ -87,12 +91,14 @@ def _write_tables(conn: Database, tables: dict[str, list[dict]]) -> None:
             continue
         conn.execute("DELETE FROM gd_item WHERE kind = %s", (kind,))
         conn.executemany(
-            "INSERT INTO gd_item(code, kind, grade, weapon_type, material1, material2)"
-            " VALUES (%s, %s, %s, %s, %s, %s)"
+            "INSERT INTO gd_item(code, kind, grade, weapon_type, material1, material2, armor_type)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s)"
             " ON CONFLICT(code) DO UPDATE SET kind = excluded.kind, grade = excluded.grade,"
-            " weapon_type = excluded.weapon_type, material1 = excluded.material1, material2 = excluded.material2",
+            " weapon_type = excluded.weapon_type, material1 = excluded.material1, material2 = excluded.material2,"
+            " armor_type = excluded.armor_type",
             [(r["code"], kind, r.get("itemGrade"), r.get("weaponType"),
-              r.get("makeMaterial1") or None, r.get("makeMaterial2") or None) for r in tables[kind]],
+              r.get("makeMaterial1") or None, r.get("makeMaterial2") or None, r.get("armorType") or None)
+             for r in tables[kind]],
         )
     if "Trait" in tables:
         conn.execute("DELETE FROM gd_trait")

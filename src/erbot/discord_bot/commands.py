@@ -1,9 +1,11 @@
-"""슬래시 명령은 두 개만 둡니다.
+"""슬래시 명령: 기능 두 가지를 채널 공개와 나만 보기로 나눠 네 개.
 
-/질문: 에이전트(Claude)가 질문을 읽고 MCP 도구(패치노트, 시점 수치, 변경 이력, 맞춤 브리핑, 파급 효과,
-       의미 검색, 전적)를 골라 답합니다. 기능은 모두 도구로 나뉘어 있어 명령을 따로 만들지 않습니다.
-/전적: 닉네임의 이번 시즌 요약과 최근 20게임 카드. LLM 없이 바로 조회해 빠르고 비용이 들지 않습니다.
-멘션이나 DM으로 말을 걸어도 /질문과 같은 에이전트가 답합니다.
+/대화, /대화-나만보기: 에이전트(Claude)가 질문을 읽고 MCP 도구(패치노트, 시점 수치, 변경 이력, 맞춤 브리핑,
+       파급 효과, 의미 검색, 전적, 통계)를 골라 답합니다.
+/전적, /전적-나만보기: 닉네임의 이번 시즌 요약과 최근 20게임 카드. LLM 없이 바로 조회해 빠르고 비용이 들지 않습니다.
+나만 보기는 답이 그 사람에게만 보입니다(분석이 채팅창에 그대로 올라오는 걸 부담스러워하는 사람용).
+디스코드 명령 이름에는 괄호를 쓸 수 없어 '-나만보기'로 붙였습니다.
+멘션이나 DM으로 말을 걸어도 /대화와 같은 에이전트가 답합니다.
 """
 
 import io
@@ -35,28 +37,47 @@ async def _send_chunks(interaction: discord.Interaction, text: str, *, ephemeral
 def register_commands(bot: "ErBot") -> None:
     tree = bot.tree
 
-    @tree.command(name="질문", description="패치노트나 전적에 대해 자유롭게 물어보기")
-    @app_commands.rename(question="내용")
-    @app_commands.describe(question="예) 이번 패치 미르카 뭐 바뀌었어?")
-    async def ask(interaction: discord.Interaction, question: str) -> None:
-        await interaction.response.defer(thinking=True)
-        text = await bot.ask((interaction.channel_id, interaction.user.id), event_from(interaction, "ask", question))
-        await _send_chunks(interaction, f"> {question}\n{text}")
+    async def _ask(interaction: discord.Interaction, question: str, private: bool) -> None:
+        await interaction.response.defer(thinking=True, ephemeral=private)
+        event = event_from(interaction, "ask_private" if private else "ask", question)
+        text = await bot.ask((interaction.channel_id, interaction.user.id), event)
+        await _send_chunks(interaction, f"> {question}\n{text}", ephemeral=private)
 
-    @tree.command(name="전적", description="닉네임의 이번 시즌 랭크와 최근 20게임 (LLM 없이 바로)")
-    @app_commands.rename(nickname="닉네임", public="공개")
-    @app_commands.describe(nickname="게임 안 닉네임 그대로", public="켜면 채널 모두가 볼 수 있어요 (기본: 나만 보기)")
-    async def record(interaction: discord.Interaction, nickname: str, public: bool = False) -> None:
-        event = event_from(interaction, "record", nickname)
+    @tree.command(name="대화", description="패치노트·통계·전적 무엇이든 물어보기 (채널에 공개)")
+    @app_commands.rename(question="내용")
+    @app_commands.describe(question="예) 이번 패치 미르카 뭐 바뀌었어? / 닉네임 OO 객관적 평가")
+    async def ask(interaction: discord.Interaction, question: str) -> None:
+        await _ask(interaction, question, private=False)
+
+    @tree.command(name="대화-나만보기", description="무엇이든 물어보기, 답은 나에게만 보여요")
+    @app_commands.rename(question="내용")
+    @app_commands.describe(question="예) 닉네임 OO 객관적 평가")
+    async def ask_private(interaction: discord.Interaction, question: str) -> None:
+        await _ask(interaction, question, private=True)
+
+    async def _record_command(interaction: discord.Interaction, nickname: str, private: bool) -> None:
+        event = event_from(interaction, "record_private" if private else "record", nickname)
         start = time.monotonic()
         try:
-            event.status = await _record(interaction, nickname, public)
+            event.status = await _record(interaction, nickname, not private)
         except Exception:
             event.status = "error"
             raise
         finally:
             event.ms = round((time.monotonic() - start) * 1000)
             bot.usage.record(event)
+
+    @tree.command(name="전적", description="닉네임의 이번 시즌 랭크와 최근 20게임 카드 (채널에 공개)")
+    @app_commands.rename(nickname="닉네임")
+    @app_commands.describe(nickname="게임 안 닉네임 그대로")
+    async def record(interaction: discord.Interaction, nickname: str) -> None:
+        await _record_command(interaction, nickname, private=False)
+
+    @tree.command(name="전적-나만보기", description="닉네임의 이번 시즌 랭크와 최근 20게임 카드, 나에게만 보여요")
+    @app_commands.rename(nickname="닉네임")
+    @app_commands.describe(nickname="게임 안 닉네임 그대로")
+    async def record_private(interaction: discord.Interaction, nickname: str) -> None:
+        await _record_command(interaction, nickname, private=True)
 
     async def _record(interaction: discord.Interaction, nickname: str, public: bool) -> str:
         await interaction.response.defer(thinking=True, ephemeral=not public)

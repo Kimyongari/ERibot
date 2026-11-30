@@ -17,7 +17,7 @@ def test_record_and_report(conn):
     log.record(UsageEvent("ask", 3, "carol", 10, "다락방", 100, "이름 바뀐 뒤"))   # 같은 서버, 새 이름
     text = report(conn, days=7, recent=5)
     assert "전체 4건, 사용자 3명, 서버 1곳" in text
-    assert "/질문 2건" in text and "/전적 1건" in text and "not_found 1" in text
+    assert "/대화 2건" in text and "/전적 1건" in text and "not_found 1" in text
     assert "캐시 90%" in text and "meta__get_character_stats 1" in text
     assert "- 다락방: 3건, 3명" in text and "투기장:" not in text and "- (DM): 1건, 1명" in text
     assert "- alice: 2건" in text and "…" in text
