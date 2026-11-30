@@ -79,6 +79,16 @@ def verdict(wins: int, n: int, base: float = BASE_WIN) -> str:
     return f"승률 범위({pct(lo)}~{pct(hi)})가 기준값 {b}를 포함해 평균과 뚜렷이 다르다고 보기 어려움"
 
 
+def verdict_short(wins: int, n: int, base: float = BASE_WIN) -> str:
+    """순위 줄마다 붙이는 짧은 판정. 모델이 범위를 직접 해석하다 틀리지 않게 도구가 정해 줍니다."""
+    lo, hi = wilson(wins, n)
+    if lo > base:
+        return "기준보다 뚜렷이 높음"
+    if hi < base:
+        return "기준보다 뚜렷이 낮음"
+    return "기준과 차이 불확실(범위가 기준값 포함)"
+
+
 def shrunk(value_sum: float, n: int, prior: float, k: int = 100) -> float:
     """표본이 적으면 기준값 쪽으로 당긴 평균(순위 정렬용). k판만큼 기준값을 섞습니다."""
     return (value_sum + prior * k) / (n + k)
@@ -557,6 +567,7 @@ class MetaStats:
             out.append(f"  {min_games}판 이상 모인 조합이 아직 없습니다.")
         for i, (k, t) in enumerate(eligible[:limit], 1):
             name = self.gd.character_name(k[0]) + (f"({MASTERY_KO.get(k[1], k[1])})" if by_weapon else "")
-            out.append(f"{i}. {name}: {t.line()} · 픽 {pct(t.games / picks_total)}")
+            out.append(f"{i}. {name}: {t.line()} · 픽 {pct(t.games / picks_total)}"
+                       f" · 승률 판정: {verdict_short(t.wins, t.games, self.base_win)}")
         out.append(self.footer(scope))
         return "\n".join(out)

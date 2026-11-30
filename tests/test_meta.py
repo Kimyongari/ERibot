@@ -547,7 +547,11 @@ def test_ranking_low_order_and_sort_value(meta_db):
     high = stats.ranking("win", min_games=1, tier="전체")
     low = stats.ranking("win", min_games=1, tier="전체", order="low")
     first = lambda text: next(line for line in text.splitlines() if line.startswith("1. "))  # noqa: E731
-    assert "실제 값 순서" in high and "하위(낮은 쪽부터)" in low
+    assert "실제 값 순서" in high and "하위(낮은 쪽부터)" in low and "승률 판정: " in high
+    from erbot.meta.stats import verdict_short
+
+    assert verdict_short(30, 100) == "기준보다 뚜렷이 높음" and verdict_short(2, 100) == "기준보다 뚜렷이 낮음"
+    assert verdict_short(15, 100).startswith("기준과 차이 불확실")
     assert first(high).split(":")[0] != first(low).split(":")[0]
     import re
 
