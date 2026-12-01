@@ -161,6 +161,7 @@ class PlayerReport:
     season_recent: RecentSummary | None = None  # 그중 이번 시즌 경기만(LLM 도구 결과용)
     mode: str = "전체"                          # 모드별 최근 경기면 '랭크'·'일반'·'코발트'
     scanned: int = 0                            # 모드별로 찾으며 훑은 최근 경기 수
+    complete: bool = False                      # 모드별: 이번 시즌 그 모드 경기를 끝까지 다 모았는지(더 없음)
 
 
 def summarize(matches: list[MatchRecord]) -> RecentSummary:
@@ -359,8 +360,10 @@ class RecordsService:
             if len(picked) >= count or not page or not cursor:
                 break
         matches = picked[:count]
+        complete = len(picked) < count and (not page or not cursor)   # 목록 끝까지 봤는데 모자람
         recent = summarize(matches)
-        return PlayerReport(season.nickname, season, matches, recent, recent if matches else None, mode, scanned)
+        return PlayerReport(season.nickname, season, matches, recent, recent if matches else None, mode, scanned,
+                            complete)
 
     async def report(self, nickname: str, count: int = 20) -> PlayerReport:
         """dak.gg처럼 시즌 요약 + 최근 N게임 요약 + 경기 목록을 한 번에.

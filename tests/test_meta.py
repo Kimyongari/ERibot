@@ -563,3 +563,25 @@ def test_win_loss_drops_zero_parts():
     from erbot.records.views import win_loss
 
     assert (win_loss(0, 1), win_loss(2, 1), win_loss(3, 0)) == ("1패", "2승 1패", "3승")
+
+
+def test_style_ignores_differences_within_noise():
+    """판수가 적어 흔들리는 폭 안의 차이는 강점·보완·성향으로 치지 않고, 뚜렷한 차이만 칩니다."""
+    from erbot.records.style import Metric, _styles
+
+    noisy = Metric.from_values("킬", [0, 12, 1, 11, 2, 10], 4.0, True)   # 평균 6(기준의 1.5배)이지만 들쭉날쭉
+    steady = Metric.from_values("킬", [6, 6, 7, 5, 6, 6], 4.0, True)      # 평균 6, 고르게 높음
+    assert noisy.ratio == steady.ratio == 1.5
+    assert not noisy.clear() and not noisy.good() and "흔들리는 폭 안" in noisy.line()
+    assert steady.clear() and steady.good() and "흔들리는 폭" not in steady.line()
+
+    def ms(kills):
+        return {"평균 등수": Metric("평균 등수", 4.0, 4.0, False), "TOP3 비율": Metric("TOP3 비율", 0.4, 0.4, True),
+                "킬": kills, "TK(팀 킬 관여)": Metric("TK(팀 킬 관여)", 12, 10, True),
+                "분당 딜": Metric("분당 딜", 1200, 900, True)}
+
+    assert _styles(ms(steady))[0].startswith("공격형")
+    noisy_all = {k: Metric.from_values(k, [v * 0.2, v * 1.8, v * 0.1, v * 1.9], v / 1.0, True)
+                 for k, v in (("킬", 6.0), ("TK(팀 킬 관여)", 12.0), ("분당 딜", 1200.0))}
+    noisy_all = {k: Metric(k, m.mine * 1.3, m.base, True, m.se) for k, m in noisy_all.items()}
+    assert _styles({**ms(steady), **noisy_all})[0].startswith("균형형")

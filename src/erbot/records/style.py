@@ -7,8 +7,12 @@
   일반·코발트는 각자 모은 표본(erbot_normal, erbot_cobalt 스키마)과 비교합니다.
 - 코발트 프로토콜은 4인 2팀이라 등수 대신 승률로 보고, RP가 없어 판당 RP도 보지 않습니다.
 - 성향 이름은 규칙으로 붙이고, 강점·보완 후보는 기준 대비 차이가 큰 지표만 고릅니다(없으면 '없음'이라고 씀).
+- 판수는 판정 안에서 감안합니다. 지표마다 판별 값이 흔들리는 폭(평균의 표준오차)을 재서, 기준과의 차이가 그 2배를
+  넘을 때만 '뚜렷한 차이'로 칩니다. 그래서 답에 "20판이라 정확하지 않을 수 있다"는 단서를 붙일 필요가 없습니다.
+- 최근 N판은 '지금의 플레이 경향'을 보려고 고른 기준이고, 랭크는 게임사가 집계한 이번 시즌 전체 성적을 함께 보여 줍니다.
 """
 
+import math
 from collections import Counter
 from dataclasses import dataclass
 
@@ -21,6 +25,7 @@ MIN_GAMES = 5
 HIGH, LOW = 1.15, 0.85   # 기준 대비 이 비율을 넘거나 밑돌면 '높음/낮음'
 EXPOSED = 1.25           # 받은 피해가 기준의 이만큼을 넘으면 '많이 노출됨'
 TAKEN = "분당 받은 피해"
+NOISE_Z = 2.0            # 기준과의 차이가 표준오차의 이 배수를 넘어야 '뚜렷한 차이'(약 95%)
 
 
 def _per_min(value, m: MatchRecord):
@@ -61,6 +66,22 @@ class Metric:
     mine: float
     base: float | None
     higher_better: bool | None
+    se: float | None = None   # 이 플레이어 평균의 표준오차(판마다 흔들리는 폭). None이면 흔들림을 따지지 않음
+
+    @classmethod
+    def from_values(cls, name: str, values: list[float], base: float | None, higher_better: bool | None) -> "Metric":
+        n = len(values)
+        mean = sum(values) / n
+        se = math.sqrt(sum((v - mean) ** 2 for v in values) / (n - 1) / n) if n >= 2 else None
+        return cls(name, mean, base, higher_better, se)
+
+    def clear(self) -> bool:
+        """기준과의 차이가 판마다 흔들리는 폭을 넘는지(판수가 적을수록 차이가 커야 함)."""
+        if self.base is None:
+            return False
+        if self.se is None:
+            return True
+        return abs(self.mine - self.base) > NOISE_Z * self.se
 
     @property
     def ratio(self) -> float | None:
@@ -79,9 +100,12 @@ class Metric:
             diff = f"{self.mine - self.base:+.1f}"
         else:
             diff = f"{(self.mine / self.base - 1) * 100:+.0f}%"
-        return f"- {self.name}: {self.fmt(self.mine)} (기준 {self.fmt(self.base)}, {diff}){note}"
+        noise = "" if self.clear() else ", 판마다 흔들리는 폭 안이라 기준과 비슷한 것으로 봄"
+        return f"- {self.name}: {self.fmt(self.mine)} (기준 {self.fmt(self.base)}, {diff}{noise}){note}"
 
     def good(self) -> bool:
+        if not self.clear():
+            return False
         if self.name == "판당 RP":
             return self.base is not None and self.mine - self.base >= 10
         r = self.ratio
@@ -90,12 +114,21 @@ class Metric:
         return r >= HIGH if self.higher_better else r <= LOW
 
     def bad(self) -> bool:
+        if not self.clear():
+            return False
         if self.name == "판당 RP":
             return self.base is not None and self.mine - self.base <= -10
         r = self.ratio
         if r is None or self.higher_better is None:
             return False
         return r <= LOW if self.higher_better else r >= HIGH
+
+    def above(self, ratio: float) -> bool:
+        """기준의 ratio배 이상이고 그 차이가 뚜렷함."""
+        return self.ratio is not None and self.ratio >= ratio and self.clear()
+
+    def below(self, ratio: float) -> bool:
+        return self.ratio is not None and self.ratio <= ratio and self.clear()
 
     def gap(self) -> float:
         """기준보다 얼마나 나쁜지(클수록 나쁨). 보완 후보 정렬용."""
@@ -135,30 +168,37 @@ def _baseline(db: Database, matches: list[MatchRecord], rp: int | None, mode: st
 
 
 def _styles(m: dict[str, Metric], mode: str = "랭크") -> list[str]:
-    def r(name: str) -> float | None:
-        return m[name].ratio if name in m else None
+    """성향 이름. 모든 판정은 '뚜렷한 차이'(Metric.clear)일 때만 기준과 다르다고 봅니다."""
+    def above(name: str, ratio: float) -> bool:
+        return name in m and m[name].above(ratio)
 
-    combat = [x for x in (r("킬"), r("TK(팀 킬 관여)"), r("분당 딜")) if x is not None]
+    def below(name: str, ratio: float) -> bool:
+        return name in m and m[name].below(ratio)
+
+    combat_names = [n for n in ("킬", "TK(팀 킬 관여)", "분당 딜") if n in m and m[n].ratio is not None]
+    combat = [m[n].ratio for n in combat_names]
     combat_score = sum(combat) / len(combat) if combat else None
+    combat_high = combat_score is not None and combat_score >= HIGH and any(m[n].clear() for n in combat_names)
+    combat_low = combat_score is not None and combat_score <= LOW and any(m[n].clear() for n in combat_names)
     if mode == "코발트":   # 2팀이라 등수 대신 승률로 성적을 봄
-        result_good = (r("승률") or 1) >= 1.1
-        result_bad = (r("승률") or 1) <= 0.9
+        result_good = above("승률", 1.1)
+        result_bad = below("승률", 0.9)
         subj, topic, word = "승률이", "승률은", "승률"
     else:
-        result_good = (r("평균 등수") or 1) < 0.95 or (r("TOP3 비율") or 1) >= HIGH   # 등수는 낮을수록 좋음
-        result_bad = (r("평균 등수") or 1) > 1.05 or (r("TOP3 비율") or 1) <= LOW
+        result_good = below("평균 등수", 0.95) or above("TOP3 비율", HIGH)   # 등수는 낮을수록 좋음
+        result_bad = above("평균 등수", 1.05) or below("TOP3 비율", LOW)
         subj, topic, word = "등수가", "등수는", "등수"
     out = []
     if combat_score is not None:
-        if combat_score >= HIGH and result_good:
+        if combat_high and result_good:
             out.append(f"캐리형: 교전 지표와 {word} 모두 기준보다 좋음")
-        elif combat_score >= HIGH:
+        elif combat_high:
             out.append(f"공격형: 킬·딜은 기준보다 많지만 {topic} 기준과 비슷하거나 낮음")
-        elif combat_score <= LOW and result_good:
+        elif combat_low and result_good:
             out.append(f"안정형(운영형): 킬·딜은 적지만 {subj} 좋음")
-        elif combat_score <= LOW and result_bad:
+        elif combat_low and result_bad:
             out.append(f"고전 중: 교전 지표와 {word} 모두 기준보다 낮음")
-        elif combat_score <= LOW:
+        elif combat_low:
             out.append(f"교전 소극형: 킬·딜이 기준보다 적고 {topic} 기준과 비슷함")
         elif result_good:
             out.append(f"운영형: 교전은 기준과 비슷한데 {subj} 기준보다 좋음(판단·생존으로 성적을 챙김)")
@@ -166,17 +206,20 @@ def _styles(m: dict[str, Metric], mode: str = "랭크") -> list[str]:
             out.append(f"마무리 아쉬움: 교전은 기준과 비슷한데 {subj} 기준보다 낮음")
         else:
             out.append(f"균형형: 교전과 {word} 모두 기준과 비슷함")
-    if "판당 RP" in m and m["판당 RP"].base is not None:
-        if m["판당 RP"].mine - m["판당 RP"].base >= 10 and not result_good:
-            out.append("점수 효율형: 등수에 비해 RP를 많이 범(킬 점수 비중이 큼)")
-    if (x := r("분당 시야")) is not None:
-        out.append("시야 관리가 좋음" if x >= HIGH else "시야 관리가 부족함" if x <= LOW else "")
-    if (x := r("데스")) is not None and x >= HIGH:
+    if "판당 RP" in m and m["판당 RP"].good() and not result_good:
+        out.append("점수 효율형: 등수에 비해 RP를 많이 범(킬 점수 비중이 큼)")
+    if above("분당 시야", HIGH):
+        out.append("시야 관리가 좋음")
+    elif below("분당 시야", LOW):
+        out.append("시야 관리가 부족함")
+    if above("데스", HIGH):
         out.append("자주 쓰러짐(데스가 기준보다 많음)")
-    if (x := r(TAKEN)) is not None and x >= EXPOSED:
+    if above(TAKEN, EXPOSED):
         out.append("많이 노출됨(받은 피해가 기준보다 많음)")
-    if (x := r("분당 야생동물")) is not None:
-        out.append("파밍 위주" if x >= HIGH else "파밍이 적음" if x <= LOW else "")
+    if above("분당 야생동물", HIGH):
+        out.append("파밍 위주")
+    elif below("분당 야생동물", LOW):
+        out.append("파밍이 적음")
     return [s for s in out if s]
 
 
@@ -199,12 +242,15 @@ def analyze_style(db: Database, report: PlayerReport, mode: str | None = None) -
     for name, _, fn, better in metrics_for(mode):
         values = [v for v in (fn(m) for m in matches) if v is not None]
         if values:
-            metrics[name] = Metric(name, sum(values) / len(values), base.get(name), better)
+            metrics[name] = Metric.from_values(name, values, base.get(name), better)
     chars = Counter(m.character for m in matches).most_common(3)
     compare = (f"같은 실험체·무기, 비슷한 RP(±{RP_SPAN:,})" if mode == "랭크"
                else f"같은 실험체·무기의 {mode_name}")
-    out = [head,
-           f"- 주로 한 실험체: {', '.join(f'{c} {n}판' for c, n in chars)}",
+    out = [head]
+    if mode == "랭크" and s.ranked_games:
+        out.append(f"- 이번 시즌 랭크 전체(게임사 집계): {s.ranked_games:,}판, 평균 등수 {s.avg_rank:.1f}, "
+                   f"TOP3 {s.top3_rate:.0%}, 승률 {s.win_rate:.0%}")
+    out += [f"- 주로 한 실험체: {', '.join(f'{c} {n}판' for c, n in chars)}",
            f"- 비교 기준: {compare} 경기 {sample:,}개를 판수만큼 섞은 평균 (3분 안에 끝난 판 제외)",
            "[지표: 이 플레이어 평균 vs 기준]"]
     out += [m.line() for m in metrics.values()]
@@ -218,6 +264,14 @@ def analyze_style(db: Database, report: PlayerReport, mode: str | None = None) -
     out += [f"- {m.name}" for m in weak] or ["- 없음(모든 지표가 기준과 비슷하거나 좋음). 억지로 약점을 만들지 마세요"]
     rule = ("코발트는 4인 2팀이라 등수 대신 승률로 봅니다(기준 승률 약 50%)." if mode == "코발트"
             else "순위는 3인 1팀의 팀 순위입니다(보통 8팀, 7팀으로 시작하는 판도 있음).")
-    out.append(f"참고: {len(matches)}판 기준이라 판수가 적으면 운의 영향이 큽니다. {rule}")
+    n = len(matches)
+    whole = (mode == "랭크" and s.ranked_games and s.ranked_games <= n) or (mode != "랭크" and report.complete)
+    if whole:
+        basis = f"이번 시즌 {mode_name.removesuffix(' 게임')} 경기 {n}판 전체를 봤습니다"
+    else:
+        total = f"(이번 시즌 전체 {s.ranked_games:,}판 중)" if mode == "랭크" and s.ranked_games else ""
+        basis = f"최근 {n}판{total}으로 지금의 플레이 경향을 봤습니다"
+    out.append(f"참고: {basis}. 판수는 판정에 이미 반영했습니다(기준과의 차이가 판마다 흔들리는 폭의 2배를 넘는 지표만 "
+               f"강점·보완 후보로 고름). 그러니 '판수가 적어 정확하지 않을 수 있다'는 단서는 붙이지 않습니다. {rule}")
     out.append(f"📌 기준: {mode_name} · 이번 시즌 최근 {len(matches)}판 ({compare} 평균과 비교)")
     return "\n".join(out)
