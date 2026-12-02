@@ -114,6 +114,7 @@ class MatchRecord:
     core_trait_group: str | None = None                          # 파괴/저항/지원/혼돈
     sub_trait_codes: list[int] = field(default_factory=list)     # 보조 특성(첫 계열 2개, 둘째 계열 2개)
     matching_mode: int | None = None                             # 2 일반, 3 랭크, 6 코발트 ...
+    raw: dict | None = field(default=None, repr=False, compare=False)   # API 경기 기록 원본(플레이 진단용)
 
     @property
     def played_at(self) -> str:
@@ -346,7 +347,7 @@ class RecordsService:
         season = await self.summary(nickname)   # 시즌 번호·현재 RP(랭크 기록이 없어도 시즌 정보는 옴)
         gd = GameData(self.conn)
         uid = await self._user_id(nickname)
-        count = max(1, min(count, 20))
+        count = max(1, min(count, 40))
         picked: list[MatchRecord] = []
         cursor, scanned = None, 0
         for _ in range(max_pages):
@@ -387,6 +388,7 @@ class RecordsService:
             if code and s in SLOT_KO:
                 first[SLOT_KO[s]] = gd.item_name(code)
         return MatchRecord(
+            raw=g,
             game_id=g.get("gameId", 0),
             started_at=_parse_time(g.get("startDtm")),
             mode=MATCHING_MODE_KO.get(mode_code, f"모드{mode_code}"),

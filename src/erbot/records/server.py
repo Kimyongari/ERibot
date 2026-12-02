@@ -59,6 +59,7 @@ async def get_recent_matches(nickname: str, count: int = 20) -> str:
 
 
 Mode = Literal["랭크", "일반", "코발트"]
+DIAGNOSIS_GAMES = 40
 
 
 @cache
@@ -71,7 +72,8 @@ def _mode_db(mode: str) -> Database:
 
 async def _mode_matches(nickname: str, mode: str, count: int) -> str:
     try:
-        return views.render_mode_report(await _service().mode_report(nickname, mode, count), max(1, min(count, 20)))
+        count = max(1, min(count, 20))
+        return views.render_mode_report(await _service().mode_report(nickname, mode, count), count)
     except PlayerNotFound:
         return f"'{nickname}' 닉네임을 찾지 못했습니다. 게임 안 표기와 똑같은지 확인해 달라고 안내하세요."
     except ErApiError as exc:
@@ -103,18 +105,23 @@ async def get_cobalt_matches(nickname: str, count: int = 20) -> str:
 
 @mcp.tool()
 async def analyze_player_style(nickname: str, mode: Mode = "랭크") -> str:
-    """닉네임의 이번 시즌 최근 경기(기본 랭크 20판)로 플레이 성향을 분석합니다. 같은 실험체·무기(랭크는 비슷한 RP)
-    평균과 견준 지표와 규칙으로 정한 성향(캐리형/공격형/운영형/안정형/교전 소극형/마무리 아쉬움/고전 중/균형형,
-    점수 효율형, 시야, 노출, 파밍), 강점 후보·보완 후보를 돌려줍니다.
-    'OO 객관적 평가', 'OO 분석해줘', 'OO 어떤 스타일이야?', 'OO 뭐가 부족해?'에 씁니다.
+    """닉네임의 이번 시즌 최근 경기(랭크·일반은 최대 40판)로 플레이를 진단합니다.
+    랭크·일반: 실제 경기에서 등수와 관련이 큰 순서로 요인(초중반 크레딧, 시점별 팀 킬, 자동 부활 구간 데스, 장비 등급,
+    교환비 등)을 보고, 요인마다 중요도(값이 좋은 25%와 나쁜 25%의 평균 등수 차이)와 이 플레이어의 위치를 줍니다.
+    탈락 시점 분포, 사망 기록(누구에게·무엇으로·어디서), 잘 풀린 판과 안 풀린 판의 차이, RP 구조도 함께 줍니다.
+    'OO 객관적 평가', 'OO 분석해줘', 'OO 뭐가 부족해?', 'OO 왜 자꾸 죽어?', 'OO 등수 올리려면?'에 씁니다.
     mode: 따로 말이 없으면 '랭크'. 사용자가 일반 게임이나 코발트 분석을 요청할 때만 '일반'·'코발트'.
-    코발트는 4인 2팀이라 등수 대신 승률로 보고 판당 RP는 보지 않습니다."""
+    코발트는 4인 2팀이라 등수 대신 승률로 보는 성향 분석(강점·보완 후보)을 돌려줍니다."""
+    from erbot.records.diagnosis import diagnose
     from erbot.records.style import analyze_style
 
     try:
         service = _service()
-        report = await service.mode_report(nickname, mode, 20)
-        return analyze_style(_mode_db(mode), report, mode)
+        # 진단은 판수가 많을수록 뚜렷한 차이를 가려내기 쉬워 최근 40판까지 봅니다(API 2번 더). 코발트는 20판
+        report = await service.mode_report(nickname, mode, 20 if mode == "코발트" else DIAGNOSIS_GAMES)
+        db = _mode_db(mode)
+        text = diagnose(db, report, mode) if mode != "코발트" else None
+        return text or analyze_style(db, report, mode)
     except PlayerNotFound:
         return f"'{nickname}' 닉네임을 찾지 못했습니다. 게임 안 표기와 똑같은지 확인해 달라고 안내하세요."
     except ErApiError as exc:

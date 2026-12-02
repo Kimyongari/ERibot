@@ -30,3 +30,8 @@ TRAIT_GROUP_KO: dict[str, str] = {
 ITEM_TABLES = ("ItemWeapon", "ItemArmor", "ItemSpecial", "ItemConsumable", "ItemMisc")
 SYNC_TABLES = ("Character", "CharacterMastery", "Trait", "Season", *ITEM_TABLES)
 L10N_PREFIXES = ("Character/Name/", "Item/Name/", "Trait/Name/", "Skill/Group/Name/")
+# 경기 기록의 지역 코드(placeOfDeath, placeOfStart) -> 이름. 출처: Open API 데이터 표 Area와 언어 파일 Area/Name/*
+# (2026-12-02 확인: 금지 구역 사망 기록의 지역 이름 Hospital과 코드 120이 일치)
+AREA_KO = {10: "항구", 20: "창고", 30: "연못", 40: "개울", 50: "모래사장", 60: "고급 주택가", 70: "골목길",
+           80: "주유소", 90: "호텔", 100: "경찰서", 110: "소방서", 120: "병원", 130: "절", 140: "양궁장", 150: "묘지",
+           160: "숲", 170: "공장", 180: "성당", 190: "학교", 200: "바지선", 1000: "연구소"}

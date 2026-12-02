@@ -178,6 +178,20 @@ ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS deaths SMALLINT;
 ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS monster_kill SMALLINT;
 ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS damage_taken INTEGER;   -- 플레이어에게 받은 피해
 ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS skill_order TEXT;       -- 레벨업마다 찍은 칸(P/Q/W/E/R/D), 예: EQWQPRQ
+-- 2026-12-02 추가(플레이 진단: 등수와 관련 큰 요인). 그 전 경기는 `erbot meta-backfill`로 채움.
+-- 다시 받지 못한 경기는 credit_8m = -1
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS credit_5m SMALLINT;      -- 5분까지 번 크레딧(분 단위 기록의 합)
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS credit_8m SMALLINT;      -- 8분까지(자동 부활 구간이 끝날 무렵)
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS credit_12m SMALLINT;     -- 12분까지
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS tk_8m SMALLINT;          -- 8분 시점 팀 킬(누적)
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS tk_12m SMALLINT;
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS credit_revive SMALLINT;  -- 크레딧 부활 횟수(자동 부활이 끝난 뒤의 데스)
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS early_deaths SMALLINT;   -- 자동 부활 구간 데스(추정)
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS grade_sum SMALLINT;      -- 최종 장비 5칸 등급 합(영웅 4, 전설 5, 초월 6)
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS credit_gain INTEGER;     -- 번 크레딧 전체
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS credit_animal INTEGER;   -- 그중 야생동물·변이체로 번 것
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS rp_in_game SMALLINT;     -- 판 안에서 번 RP(입장료 빼기 전)
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS entry_cost SMALLINT;     -- 입장료(음수)
 -- 요약표: 패치 x 실험체 x 무기 x RP 구간(1000 단위, 모르면 -1)
 CREATE TABLE IF NOT EXISTS mt_char_summary (
     patch        TEXT NOT NULL,
@@ -208,6 +222,42 @@ CREATE TABLE IF NOT EXISTS mt_build_summary (
     top3       INTEGER NOT NULL,
     rank_sum   INTEGER NOT NULL,
     PRIMARY KEY (patch, character, weapon, rp_bucket, kind, slot, code)
+);
+-- 플레이 진단 요약(meta/factors.py). 비교 기준: 패치 x RP 500단위(-1 모름) x 실험체 x 생존 분 x 지표
+CREATE TABLE IF NOT EXISTS mt_diag_summary (
+    patch      TEXT NOT NULL,
+    rp_k       INTEGER NOT NULL,
+    character  SMALLINT NOT NULL,
+    tb         SMALLINT NOT NULL,
+    key        TEXT NOT NULL,                  -- 지표 키, '_all'(판 수), '_out'(1등이 아닌 판 수)
+    n          INTEGER NOT NULL,
+    total      DOUBLE PRECISION NOT NULL,
+    PRIMARY KEY (patch, rp_k, character, tb, key)
+);
+-- 지표 중요도: 지표 값 아래·위 25%의 평균 등수와 TOP3 비율, 모집단 표준편차
+CREATE TABLE IF NOT EXISTS mt_factor (
+    patch        TEXT NOT NULL,
+    band         TEXT NOT NULL,                -- RP 구간 이름('전체', '플래티넘~다이아몬드' ...)
+    key          TEXT NOT NULL,
+    n            INTEGER NOT NULL,
+    lo_rank      DOUBLE PRECISION NOT NULL,
+    hi_rank      DOUBLE PRECISION NOT NULL,
+    lo_top3      DOUBLE PRECISION NOT NULL,
+    hi_top3      DOUBLE PRECISION NOT NULL,
+    sd           DOUBLE PRECISION NOT NULL,
+    computed_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (patch, band, key)
+);
+-- 등수별 RP 구조: 판 안에서 번 RP 평균, 팀 킬 0일 때 값(base), 팀 킬 1당 RP(tk_slope), 순변화가 플러스인 비율
+CREATE TABLE IF NOT EXISTS mt_rp_rank (
+    patch      TEXT NOT NULL,
+    game_rank  SMALLINT NOT NULL,
+    n          INTEGER NOT NULL,
+    rp_avg     DOUBLE PRECISION NOT NULL,
+    base       DOUBLE PRECISION NOT NULL,
+    tk_slope   DOUBLE PRECISION NOT NULL,
+    plus_rate  DOUBLE PRECISION,
+    PRIMARY KEY (patch, game_rank)
 );
 -- 수집 실행 기록. API 한도에 걸려 쉰 횟수도 남깁니다
 CREATE TABLE IF NOT EXISTS mt_collect_log (

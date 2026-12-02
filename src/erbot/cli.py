@@ -124,7 +124,7 @@ async def _meta_rebuild(_: argparse.Namespace) -> None:
     from erbot.meta.rollup import refresh_summaries
 
     async with open_app(with_agent=False) as app:
-        print(f"요약표를 다시 만든 패치 수: {refresh_summaries(app.conn)}")
+        print(f"요약표를 다시 만든 패치 수: {refresh_summaries(app.conn, force_factors=True)}")
 
 
 async def _usage(args: argparse.Namespace) -> None:

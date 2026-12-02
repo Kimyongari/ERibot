@@ -44,7 +44,14 @@ def test_player_row_and_validation():
     row = player_row(7, 0, p)
     assert row[:6] == (7, 0, 1, 5, 1, True)
     assert row[13] == [200, 300, 0, 0, 0] and row[14] == [200, 300, 0, 0, 0]
-    assert row[15:18] == (None, 0, None) and row[18:] == (None, None, None, None)   # 추가 정보가 없는 경기
+    assert row[15:18] == (None, 0, None) and row[18:22] == (None, None, None, None)   # 추가 정보가 없는 경기
+    assert row[22:] == (None,) * 12                                                     # 진단용 값도 없음
+    rich = {**p, "totalVFCredits": [60, 70, 80, 50, 40, 30, 20, 10, 100, 100, 100, 100, 5], "playerDeaths": 4,
+            "totalTKPerMin": [0, 1, 1, 2, 2, 3, 3, 4, 6, 6, 7, 9, 0, 0], "creditRevivalCount": 1, "gameRank": 3,
+            "equipmentGrade": {"0": 5, "1": 5, "2": 4, "3": 6, "4": 4}, "totalGainVFCredit": 800, "crGetAnimal": 200,
+            "crGetMutant": 50, "mmrGainInGame": 60, "mmrLossEntryCost": -45}
+    # 5·8·12분 크레딧, 8·12분 팀 킬, 크레딧 부활, 초반 데스(4 - 부활 1 - 마지막 1), 등급 합, 크레딧, 동물, RP, 입장료
+    assert player_row(7, 0, rich)[22:] == (300, 360, 760, 4, 9, 1, 2, 24, 800, 250, 60, -45)
     assert "a" not in row and "p" not in row   # 닉네임은 저장하지 않음
     assert valid_game(_game(), SEASON) and not valid_game(_game()[:3], SEASON)
     bot_game = _game()
@@ -585,3 +592,81 @@ def test_style_ignores_differences_within_noise():
                  for k, v in (("킬", 6.0), ("TK(팀 킬 관여)", 12.0), ("분당 딜", 1200.0))}
     noisy_all = {k: Metric(k, m.mine * 1.3, m.base, True, m.se) for k, m in noisy_all.items()}
     assert _styles({**ms(steady), **noisy_all})[0].startswith("균형형")
+
+
+def _rich_player(rng, char: int, weapon: int, rank: int, *, credit_bonus: float = 0.0) -> dict:
+    """등수가 좋을수록 오래 살고 분당 크레딧이 많은 가짜 참가자(분 단위 기록 포함)."""
+    seconds = int(1380 - (rank - 1) * 140 + rng.uniform(-60, 60))
+    minutes = seconds // 60
+    per_min = 62 + (4.5 - rank) * 2.5 + credit_bonus
+    credits = [max(0, int(rng.gauss(per_min, 6))) for _ in range(minutes)] + [0] * (30 - minutes)
+    tk = [min(20, int(i * (0.7 - rank * 0.03) + rng.uniform(0, 1.5))) for i in range(1, minutes + 1)]
+    tk = [max(tk[: i + 1]) for i in range(len(tk))] + [0] * (20 - min(20, minutes))
+    deaths = rng.randint(1, 4)
+    p = _player(char, rank, weapon=weapon)
+    p.update(
+        playTime=seconds, duration=seconds, totalVFCredits=credits, totalTKPerMin=tk[:20], playerDeaths=deaths,
+        creditRevivalCount=rng.randint(0, 1), equipmentGrade={str(i): 4 + (minutes > 12 + i) for i in range(5)},
+        totalGainVFCredit=sum(credits), crGetAnimal=int(sum(credits) * 0.3), crGetMutant=0, monsterKill=30,
+        mmrGainInGame=max(0, 60 - rank * 7), mmrLossEntryCost=-45, mmrGain=max(0, 60 - rank * 7) - 45,
+        damageToPlayer=int(seconds * rng.uniform(10, 16)), damageFromPlayer=int(seconds * rng.uniform(12, 16)),
+        viewContribution=int(seconds / 60 * rng.uniform(0.8, 1.6)), teamKill=tk[min(19, minutes - 1)],
+        killer="player", killerCharacter="Tester", killerWeapon="Rapier", causeOfDeath="basicAttack", placeOfDeath="60",
+    )
+    return p
+
+
+def test_play_diagnosis_ranks_factors_by_evidence(meta_db, monkeypatch):
+    import random
+    from dataclasses import replace
+
+    from erbot.meta import factors
+    from erbot.records import diagnosis
+    from erbot.records.service import PlayerReport, PlayerSummary, summarize
+    from tests.test_records import _match
+
+    season = PlayerSummary("닉", SEASON, "현재 시즌", 30, 3, 0.1, 0.3, 4.6, 8.0, 3.0, mmr=6200, tier="메테오라이트")
+
+    def mine(rng, n, bonus):
+        out = []
+        for i in range(n):
+            raw = _rich_player(rng, 1, 5, 2 + i % 6, credit_bonus=bonus)
+            out.append(replace(_match(raw["gameRank"], "테스트맨"), raw=raw, character_code=1, weapon_code=5,
+                               play_seconds=raw["playTime"], deaths=raw["playerDeaths"]))
+        return out
+
+    rng = random.Random(7)
+    games = mine(rng, 20, -9.0)
+    report = PlayerReport("닉", season, games, summarize(games), summarize(games), "랭크", 20)
+    assert diagnosis.diagnose(meta_db, report) is None          # 비교 기준이 없으면 진단하지 않음(예전 분석으로)
+
+    def game():
+        rows = []
+        for rank in range(1, 9):
+            rows += [_rich_player(rng, 1 + (i % 2), 5 if i % 2 == 0 else 1, rank) for i in range(3)]
+        return rows
+
+    api = FakeApi({gid: game() for gid in range(1, 91)})
+    asyncio.run(MetaCollector(api, meta_db, daily_games=200, pause=0).run(120))
+    refresh_summaries(meta_db, force_factors=True)
+    band, patch, imps = factors.importance(meta_db, 6200)
+    assert band == "다이아몬드~메테오라이트" and imps["credit_8m"].gap > 0.5      # 크레딧이 많을수록 등수가 좋은 자료
+    assert abs(imps["view_pm"].gap) < abs(imps["credit_8m"].gap)                 # 시야는 등수와 무관하게 만든 자료
+    monkeypatch.setattr(diagnosis, "MIN_POPULATION", 1000)
+    text = diagnosis.diagnose(meta_db, report)
+    assert text.startswith("닉 플레이 진단 (랭크 게임, 이번 시즌 최근 20판, RP 6,200 (메테오라이트))")
+    main = text[text.index("[등수 영향이 큰 순서]"):text.index("[먼저 볼 것")]
+    assert "초반 성장(8분까지 번 크레딧) · 등수 영향 큼" in main and "🔴 보완(같은 점수대 하위 약" in main
+    assert "근거: 이 값이 좋은 쪽 25%는 TOP3에" in main and "중요도" not in text and "등에 해당" not in text
+    first = text[text.index("[먼저 볼 것"):text.index("[강점]")]
+    assert "번 크레딧" in first and "시야" not in first and "분당 딜" not in first
+    ref = text[text.index("[참고 지표]"):text.index("[먼저 볼 것")]
+    assert "분당 시야 점수" in ref and "분당 딜" in ref
+    assert "[탈락 시점]" in text and "[사망 기록]" in text and "기본 공격 20" in text and "[RP 변화]" in text
+    assert "오른 판" in text and "내린 판" in text and "입장료" not in text
+    assert "팀 킬 1번의 RP 가치" in text and "판수가 적어 부정확하다" in text
+    # 기준과 같은 수준으로 번 사람은 크레딧이 보완으로 나오지 않음
+    ok = mine(random.Random(11), 20, 0.0)
+    text2 = diagnosis.diagnose(meta_db, PlayerReport("닉", season, ok, summarize(ok), summarize(ok), "랭크", 20))
+    first2 = text2[text2.index("[먼저 볼 것"):text2.index("[강점]")]
+    assert "번 크레딧" not in first2

@@ -114,7 +114,7 @@ def player_row(game_id: int, slot: int, p: dict) -> tuple:
     return (game_id, slot, p["characterNum"], p.get("bestWeapon") or 0, p["gameRank"], bool(p.get("victory")),
             p.get("mmrBefore"), p.get("mmrGain"), p.get("teamKill"), p.get("playerKill"),
             p.get("playerAssistant"), p.get("damageToPlayer"), p.get("traitFirstCore") or None,
-            items("equipFirstItemForLog"), items("equipment"), *vision(p), *extra(p))
+            items("equipFirstItemForLog"), items("equipment"), *vision(p), *extra(p), *detail(p))
 
 
 def vision(p: dict) -> tuple[int | None, int, int | None]:
@@ -145,6 +145,40 @@ def skill_order(p: dict) -> str | None:
 def extra(p: dict) -> tuple[int | None, int | None, int | None, str | None]:
     """(데스, 야생동물 처치, 받은 피해, 스킬 순서)."""
     return p.get("playerDeaths"), p.get("monsterKill"), p.get("damageFromPlayer"), skill_order(p)
+
+
+DETAIL_COLUMNS = ("credit_5m", "credit_8m", "credit_12m", "tk_8m", "tk_12m", "credit_revive", "early_deaths",
+                  "grade_sum", "credit_gain", "credit_animal", "rp_in_game", "entry_cost")
+
+
+def _first_minutes(values, minutes: int) -> int:
+    return int(sum((values or [])[:minutes]))
+
+
+def _tk_at(values, minute: int) -> int:
+    """분 단위 누적 팀 킬. 탈락한 뒤는 0으로 채워져 있어 그때까지의 최댓값을 씁니다."""
+    return int(max((values or [0])[:minute], default=0))
+
+
+def early_deaths(p: dict) -> int:
+    """자동 부활 구간(약 8분까지)의 데스 추정. 그 뒤의 데스는 크레딧·키트로 부활했거나 탈락으로 이어진 마지막 데스뿐이라
+    전체 데스에서 그 둘을 뺍니다. 1등 팀과 탈출 성공은 마지막 데스가 없다고 봅니다."""
+    final = 0 if p.get("gameRank") == 1 or p.get("escapeState") == 3 else 1
+    revived = (p.get("creditRevivalCount") or 0) + (p.get("resurrectionKitUsageCount") or 0)
+    return max(0, (p.get("playerDeaths") or 0) - revived - final)
+
+
+def detail(p: dict) -> tuple:
+    """플레이 진단용 값(DETAIL_COLUMNS 순서). 분 단위 크레딧·팀 킬 기록이 없는 옛 응답이면 전부 None."""
+    credits = p.get("totalVFCredits")
+    if credits is None:
+        return (None,) * len(DETAIL_COLUMNS)
+    grades = p.get("equipmentGrade") or {}
+    return (_first_minutes(credits, 5), _first_minutes(credits, 8), _first_minutes(credits, 12),
+            _tk_at(p.get("totalTKPerMin"), 8), _tk_at(p.get("totalTKPerMin"), 12),
+            p.get("creditRevivalCount") or 0, early_deaths(p), sum(int(v or 0) for v in grades.values()),
+            p.get("totalGainVFCredit"), (p.get("crGetAnimal") or 0) + (p.get("crGetMutant") or 0),
+            p.get("mmrGainInGame"), p.get("mmrLossEntryCost"))
 
 
 def in_season(g: dict, mode: int, season_id: int, season_start: datetime | None) -> bool:
@@ -269,8 +303,8 @@ class MetaCollector:
             self.db.executemany(
                 "INSERT INTO mt_player(game_id, slot, character, weapon, game_rank, victory, mmr_before, mmr_gain,"
                 " team_kill, kills, assists, damage, core_trait, first_items, final_items, view_score, cameras,"
-                " play_seconds, deaths, monster_kill, damage_taken, skill_order)"
-                " VALUES (" + ", ".join(["%s"] * 22) + ")"
+                " play_seconds, deaths, monster_kill, damage_taken, skill_order, " + ", ".join(DETAIL_COLUMNS) + ")"
+                " VALUES (" + ", ".join(["%s"] * (22 + len(DETAIL_COLUMNS))) + ")"
                 " ON CONFLICT DO NOTHING",
                 [player_row(game_id, i, p) for i, p in enumerate(players)])
         return patch

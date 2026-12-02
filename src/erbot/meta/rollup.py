@@ -50,8 +50,11 @@ def raw_patches(db: Database) -> list[str]:
     return [r[0] for r in rows]
 
 
-def refresh_summaries(db: Database, patches: list[str] | None = None) -> int:
-    """패치별 요약을 경기 단위 기록에서 다시 계산합니다(지우고 다시 넣기, 한 트랜잭션)."""
+def refresh_summaries(db: Database, patches: list[str] | None = None, *, force_factors: bool = False) -> int:
+    """패치별 요약을 경기 단위 기록에서 다시 계산합니다(지우고 다시 넣기, 한 트랜잭션).
+    플레이 진단 요약도 함께 맞추고, 지표 중요도는 무거워서 일정 시간마다만(force_factors면 바로) 다시 계산합니다."""
+    from erbot.meta.factors import refresh_diag_summary, refresh_factors
+
     patches = patches if patches is not None else raw_patches(db)
     for patch in patches:
         with db.transaction():
@@ -59,6 +62,8 @@ def refresh_summaries(db: Database, patches: list[str] | None = None) -> int:
             db.execute("DELETE FROM mt_build_summary WHERE patch = %s", (patch,))
             db.execute(_CHAR_SQL, (patch,))
             db.execute(_BUILD_SQL, (patch,))
+        refresh_diag_summary(db, patch)
+        refresh_factors(db, patch, force=force_factors)
     return len(patches)
 
 
@@ -71,5 +76,7 @@ def prune_old_games(db: Database, keep_patches: int = 2) -> int:
     refresh_summaries(db, old)
     with db.transaction():
         deleted = db.execute("DELETE FROM mt_game WHERE patch = ANY(%s)", (old,)).rowcount
+        for table in ("mt_diag_summary", "mt_factor", "mt_rp_rank"):   # 진단 기준은 경기 단위 기록이 남은 패치만
+            db.execute(f"DELETE FROM {table} WHERE patch = ANY(%s)", (old,))
     log.info("메타: 오래된 패치 %s의 경기 %d건 정리(요약표는 남김)", old, deleted)
     return deleted
