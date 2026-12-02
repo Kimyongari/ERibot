@@ -179,6 +179,7 @@ PostgreSQL이 꼭 있어야 합니다. 패치노트·게임 데이터와 지식�
 - 전적·이름 사전: [Eternal Return Open API](https://developer.eternalreturn.io). 개인 키 한도(초당 1회, burst 2)를 봇과 MCP 서버가 파일 잠금으로 나눠 씁니다.
 - API 이용약관에 따라 요청한 닉네임 한 명의 결과만 보여 주고 다른 참가자 닉네임은 다루지 않습니다. `/전적`은 기본이 나만 보기입니다. 영리 목적 사용은 사전 승인이 필요합니다.
 - 자세한 분석: [docs/ER_API.md](docs/ER_API.md), 서버 배포 분석: [docs/ANALYSIS.md](docs/ANALYSIS.md)
+- 전적 분석(플레이 진단) 설계와 근거: [docs/PLAY_DIAGNOSIS.md](docs/PLAY_DIAGNOSIS.md)
 
 ## 전체 통계 수집
 
