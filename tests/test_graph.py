@@ -110,3 +110,74 @@ def test_cypher_multihop_and_briefing(test_store):
                              ["코발트 프로토콜"])
     assert {h.relation for h in weapon} == {"weapon", "direct"}
     assert {h.mode for h in weapon if h.relation == "direct"} == {"", "코발트 프로토콜"}
+
+
+class _FakeAnalyzer:
+    version = "v2"
+
+    def __init__(self) -> None:
+        self.analyzed: list[str] = []
+
+    def doc_tokens(self, text: str) -> list[str]:
+        self.analyzed.append(text)
+        return text.split()
+
+
+def test_tokenize_docs_reuses_stored_tokens():
+    """저장된 토큰이 지금 토크나이저 버전이면 다시 분석하지 않고, 비었거나 예전 버전이면 그 문서만 분석합니다."""
+    from erbot.graph.queries import tokenize_docs
+
+    an = _FakeAnalyzer()
+    rows = [("a", "레온 상향", "v2|저장 토큰", 1, "character", 1, 0, ""),
+            ("b", "글러브 하향", None, 2, "item", 0, 1, ""),
+            ("c", "쿨다운 감소", "v1|예전 사전", 3, "character", 1, 0, "")]
+    index_rows, updates = tokenize_docs(rows, an)
+    assert an.analyzed == ["글러브 하향", "쿨다운 감소"]
+    assert [r[1] for r in index_rows] == [["저장", "토큰"], ["글러브", "하향"], ["쿨다운", "감소"]]
+    assert index_rows[1][2:] == (2, "item", 0, 1, "")
+    assert updates == [("v2|글러브 하향", "b"), ("v2|쿨다운 감소", "c")]
+
+
+class _FakeConn:
+    """load_docs가 쓰는 만큼만 흉내 냅니다(실제 public.change_doc은 건드리지 않음)."""
+
+    def __init__(self, stored: dict[str, str]) -> None:
+        self.stored, self.inserted, self.sql = stored, [], []
+
+    def execute(self, sql, params=None):
+        self.sql.append(sql)
+        return self
+
+    def fetchall(self):
+        return list(self.stored.items())
+
+    def cursor(self):
+        return self
+
+    def executemany(self, sql, rows):
+        self.sql.append(sql)
+        self.inserted = list(rows)
+
+    def transaction(self):
+        from contextlib import nullcontext
+        return nullcontext()
+
+
+def test_load_docs_keeps_tokens_of_unchanged_docs(kg_db):
+    """그래프를 다시 적재해도 내용이 그대로인 문서는 형태소 분석 결과를 잃지 않습니다."""
+    from types import SimpleNamespace
+
+    from erbot.graph.loader import load_docs
+
+    g = build_ontology(kg_db)
+    kept = g.docs[0]
+    conn = _FakeConn({kept.content_hash: "v2|저장 토큰", "사라진 문서 해시": "v2|x"})
+    load_docs(SimpleNamespace(conn=conn), g)
+    by_id = {row[0]: row for row in conn.inserted}
+    assert len(by_id) == len(g.docs) > 1
+    assert by_id[kept.doc_id][-1] == "v2|저장 토큰"
+    others = [row[-1] for doc_id, row in by_id.items() if row[-2] != kept.content_hash]
+    assert others and all(tok is None for tok in others)
+    select_at = next(i for i, s in enumerate(conn.sql) if "SELECT content_hash, bm25_tokens" in s)
+    truncate_at = next(i for i, s in enumerate(conn.sql) if s.startswith("TRUNCATE"))
+    assert select_at < truncate_at      # 비우기 전에 먼저 읽어 둠

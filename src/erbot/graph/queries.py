@@ -53,6 +53,21 @@ def _doc(row) -> DocRow:
     return DocRow(*row)
 
 
+def tokenize_docs(rows, analyzer: MorphAnalyzer) -> tuple[list[tuple], list[tuple[str, str]]]:
+    """rows: (doc_id, search_text, 저장된 토큰, *메타). 저장된 토큰이 지금 토크나이저 버전이면 그대로 쓰고,
+    아니면 다시 분석합니다. (색인 행, DB에 새로 저장할 (토큰, doc_id))를 돌려줍니다."""
+    prefix = analyzer.version + "|"
+    index_rows, updates = [], []
+    for doc_id, text, stored, *meta in rows:
+        if stored and stored.startswith(prefix):
+            toks = stored[len(prefix):].split()
+        else:
+            toks = analyzer.doc_tokens(text or "")
+            updates.append((prefix + " ".join(toks), doc_id))
+        index_rows.append((doc_id, toks, *meta))
+    return index_rows, updates
+
+
 class GraphQueries:
     def __init__(self, store: GraphStore) -> None:
         self.store = store
@@ -110,31 +125,35 @@ class GraphQueries:
             self._analyzer = MorphAnalyzer([r[0] for r in rows])
         return self._analyzer
 
-    def _bm25(self) -> BM25Index:
-        """문서가 바뀌면(문서 수·최신 패치 번호) 다시 색인합니다. 문서 토큰은 change_doc.bm25_tokens에 저장해 두고,
-        비었거나 토크나이저 버전(사용자 사전 해시)이 다르면 그 문서만 다시 분석합니다."""
-        sig = tuple(self.store.conn.execute("SELECT count(*), max(patch_seq) FROM public.change_doc").fetchone())
-        if self._bm25_index is not None and self._bm25_sig == sig:
-            return self._bm25_index
+    def prepare_keyword_tokens(self) -> tuple[list[tuple], int]:
+        """문서마다 BM25 토큰을 준비해 (색인에 넣을 행, 새로 분석한 문서 수)를 돌려줍니다.
+        토큰은 change_doc.bm25_tokens에 저장해 두고, 비었거나 토크나이저 버전(사용자 사전 해시)이 다른 문서만
+        다시 분석합니다. 그래프를 다시 만들 때(loader.build_graph) 미리 불러 두므로 검색 때는 보통 0건입니다."""
         an = self.analyzer()
         # 그래프를 다시 만들지 않은 DB에도 토큰 칸이 있도록(store.SCHEMA와 같은 문장)
         self.store.conn.execute("ALTER TABLE public.change_doc ADD COLUMN IF NOT EXISTS bm25_tokens text")
         rows = self.store.conn.execute("SELECT doc_id, search_text, bm25_tokens, patch_seq, entity_type, buff, nerf,"
                                        " mode FROM public.change_doc").fetchall()
-        prefix = an.version + "|"
-        index_rows, updates = [], []
-        for doc_id, text, stored, *meta in rows:
-            if stored and stored.startswith(prefix):
-                toks = stored[len(prefix):].split()
-            else:
-                toks = an.doc_tokens(text or "")
-                updates.append((prefix + " ".join(toks), doc_id))
-            index_rows.append((doc_id, toks, *meta))
+        index_rows, updates = tokenize_docs(rows, an)
         if updates:
             with self.store.conn.cursor() as cur:
                 cur.executemany("UPDATE public.change_doc SET bm25_tokens = %s WHERE doc_id = %s", updates)
+        return index_rows, len(updates)
+
+    def _bm25(self) -> BM25Index:
+        """문서가 바뀌면(문서 수·최신 패치 번호) 다시 색인합니다."""
+        sig = tuple(self.store.conn.execute("SELECT count(*), max(patch_seq) FROM public.change_doc").fetchone())
+        if self._bm25_index is not None and self._bm25_sig == sig:
+            return self._bm25_index
+        index_rows, _ = self.prepare_keyword_tokens()
         self._bm25_index, self._bm25_sig = BM25Index(index_rows), sig
         return self._bm25_index
+
+    def close(self) -> None:
+        """형태소 분석기 프로세스를 내립니다(약 310MB). 다시 쓰면 새로 뜹니다."""
+        if self._analyzer is not None:
+            self._analyzer.close()
+            self._analyzer = None
 
     def bm25_search(self, query: str, k: int = 40, *, since_seq: int | None = None, until_seq: int | None = None,
                     entity_type: str | None = None, direction: str | None = None,
