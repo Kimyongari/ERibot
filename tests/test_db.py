@@ -35,7 +35,7 @@ class FakeApi:
     """데이터 테이블 몇 줄만 가진 가짜 ER API."""
 
     tables = {
-        "Character": [{"code": 1, "name": "Jackie"}],
+        "Character": [{"code": 1, "name": "Jackie", "charArcheType1": "Warrior", "charArcheType2": "None"}],
         "CharacterMastery": [{"code": 1, "weapon1": "Glove", "weapon2": "None", "weapon3": None}],
         "ItemWeapon": [{"code": 100, "itemGrade": "Common", "weaponType": "Glove", "makeMaterial1": 0}],
         # 같은 코드가 다른 테이블에 또 나오면 나중 값으로 덮어씁니다
@@ -62,8 +62,14 @@ def test_gamedata_sync_replaces_tables_and_remembers_hashes(conn):
     assert [tuple(r) for r in conn.execute("SELECT code, kind, grade, material1 FROM gd_item ORDER BY code")] == [
         (100, "ItemMisc", "Rare", None), (200, "ItemMisc", "Epic", 100)]
     assert gd.current_season()["season_id"] == 7
+    assert gd.character_roles == {1: ("Warrior", None)}
     second = asyncio.run(sync_gamedata(conn, FakeApi()))
     assert second == {"changed_tables": [], "l10n_refreshed": False, "l10n_changed": False}
+    # 역할군 칸을 나중에 추가한 DB: 하나도 안 채워졌으면 해시가 같아도 Character 표를 다시 받음
+    conn.execute("UPDATE gd_character SET role1 = NULL")
+    third = asyncio.run(sync_gamedata(conn, FakeApi()))
+    assert third["changed_tables"] == ["Character"]
+    assert GameData(conn).character_roles == {1: ("Warrior", None)}
 
 
 def _save(repo: PatchNoteRepository, article_id: int, blocks: list[ClassifiedBlock]) -> int:

@@ -47,6 +47,8 @@ SYSTEM_PROMPT = """당신은 디스코드 서버의 이터널 리턴 도우미 '
   '경기 #번호'로 찾고, 닉네임 없이 번호만 주면 get_game_feedback(경기 번호)로 개요를 본 뒤 닉네임을 묻습니다.
 - 전체 통계: 실험체 성적 get_character_stats, 빌드 get_character_builds(kind first/final/trait), 순위 get_meta_ranking,
   시야 get_vision_stats, 스킬 순서 get_skill_order, 티어 컷 get_tier_cutoffs.
+  역할군(탱커·브루저·암살자·스킬 딜러·원거리 딜러·서포터)으로 물으면 역할군끼리 비교는 get_role_stats,
+  그 역할군 안의 실험체 순위·시야는 get_meta_ranking·get_vision_stats의 role로 좁힙니다.
   구간은 tier("다이아" → '다이아몬드', "메테오 이상", "골드 이하") 또는 min_rp. "이번 시즌"이면 version='season'.
   점수대를 말하지 않으면 도구가 dak.gg와 같은 다이아몬드 이상으로 봅니다. "전체 점수대", "모든 티어"를 콕 집어
   말할 때만 tier='전체'. 앞 질문의 티어 조건은 이번 질문에 다시 말할 때만 이어 씁니다.

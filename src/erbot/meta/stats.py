@@ -11,7 +11,7 @@ from datetime import datetime
 from functools import cached_property
 
 from erbot.common.db import Database
-from erbot.gamedata.constants import MASTERY_KO
+from erbot.gamedata.constants import MASTERY_KO, ROLE_KO, parse_role
 from erbot.gamedata.repository import GameData
 from erbot.meta.collector import KST, PatchCalendar
 from erbot.meta.tiers import RP_BUCKET, parse_tier, tier_table
@@ -145,6 +145,33 @@ class Totals:
         return (f"{self.games:,}판 · 승률 {pct(self.win)}(범위 {pct(lo)}~{pct(hi)}) · TOP3 {pct(self.top3_rate)}"
                 f" · 평균 {self.avg_rank:.2f}등"
                 f" · 평균 TK {self.tk_sum / self.games:.1f} · 평균 딜 {self.damage_sum / self.games:,.0f}{rp}")
+
+
+@dataclass
+class RoleFilter:
+    """역할군으로 실험체 고르기. 주 역할이 그 역할군인 실험체와, 보조 역할만 그 역할군인 실험체를 나눠 둡니다."""
+    roles: tuple[str, ...]
+    main: list[int]
+    sub: list[int]
+
+    @property
+    def label(self) -> str:
+        return " + ".join(ROLE_KO[r] for r in self.roles)
+
+    @property
+    def codes(self) -> set[int]:
+        return set(self.main) | set(self.sub)
+
+    def describe(self, gd: GameData) -> str:
+        names = ", ".join(gd.character_name(c) for c in self.main)
+        line = f"역할군 {self.label}: 주 역할 {len(self.main)}명({names})"
+        if self.sub:
+            line += f", 보조 역할 {len(self.sub)}명({', '.join(gd.character_name(c) for c in self.sub)})"
+        return line + ". 게임 공식 분류(실험체마다 주 역할 1개, 일부는 보조 역할 1개)"
+
+
+ROLE_NOTE = ("역할군은 실험체 단위의 게임 공식 분류라, 같은 실험체라도 무기군에 따라"
+             " 실제로 하는 역할은 다를 수 있습니다.")
 
 
 class MetaStats:
@@ -331,6 +358,21 @@ class MetaStats:
         return (f"'{name}'은(는) 실험체 이름이 아닙니다(전체 목록은 meta__list_characters)."
                 " 플레이어 닉네임일 수 있으니 records__get_player_summary나 get_recent_matches로 찾아보세요.")
 
+    def role_filter(self, role: str | None) -> RoleFilter | str | None:
+        roles = parse_role(role)
+        if roles is None or isinstance(roles, str):
+            return roles
+        if not any(r1 for r1, _ in self.gd.character_roles.values()):
+            return "실험체 역할군 정보가 아직 없습니다(게임 데이터 동기화 뒤에 볼 수 있어요)."
+        main, sub = self.gd.characters_in_role(roles)
+        return RoleFilter(roles, main, sub)
+
+    def role_of(self, code: int) -> str | None:
+        r1, r2 = self.gd.character_roles.get(code, (None, None))
+        if not r1:
+            return None
+        return ROLE_KO.get(r1, r1) + (f"(보조: {ROLE_KO.get(r2, r2)})" if r2 else "")
+
     @staticmethod
     def weapon(name: str | None) -> int | None | str:
         if not name:
@@ -384,6 +426,16 @@ class MetaStats:
             by_win = sorted(ranked, key=lambda c: -per_char[c].win)
             by_pick = sorted(per_char, key=lambda c: -per_char[c].games)
             out.append(f"- 순위: 승률 {by_win.index(code) + 1}위 / {len(ranked)}명, 픽 {by_pick.index(code) + 1}위")
+        if role := self.role_of(code):
+            line = f"- 역할군: {role}"
+            main_role = self.gd.character_roles[code][0]
+            peers = [c for c in ranked if self.gd.character_roles.get(c, (None,))[0] == main_role]
+            if code in peers and len(peers) > 1:
+                by_win = sorted(peers, key=lambda c: -per_char[c].win)
+                by_pick = sorted(peers, key=lambda c: -per_char[c].games)
+                line += (f" · 같은 주 역할({ROLE_KO.get(main_role, main_role)}) 안에서 승률 {by_win.index(code) + 1}위"
+                         f" / {len(peers)}명, 픽 {by_pick.index(code) + 1}위")
+            out.append(line)
         if len(by_weapon) > 1 or total.games < MIN_GAMES:
             out.append("- 무기군별:")
             for w, t in sorted(by_weapon.items(), key=lambda kv: -kv[1].games):
@@ -529,19 +581,25 @@ class MetaStats:
     # --- 3. 순위 ----------------------------------------------------------
     def ranking(self, sort: str = "win", weapon: str | None = None, version: str | None = None,
                 min_rp: int | None = None, by_weapon: bool = True, min_games: int = MIN_GAMES,
-                limit: int = 15, tier: str | None = None, order: str = "high") -> str:
-        """order: 'high'(위에서부터) 또는 'low'(아래에서부터, '안 좋은 실험체'·'승률 낮은 실험체')."""
+                limit: int = 15, tier: str | None = None, order: str = "high", role: str | None = None) -> str:
+        """order: 'high'(위에서부터) 또는 'low'(아래에서부터, '안 좋은 실험체'·'승률 낮은 실험체').
+        role: 역할군(서포터, 탱커, 브루저 ...)이면 그 역할군 실험체만(보조 역할인 실험체도 표시해서 포함)."""
         scope = self.scope(version, min_rp, tier)
         if isinstance(scope, str):
             return scope
         wcode = self.weapon(weapon)
         if isinstance(wcode, str):
             return wcode
+        rf = self.role_filter(role)
+        if isinstance(rf, str):
+            return rf
         rows = self._char_rows(scope.patches, scope.min_bucket, scope.max_bucket)
         picks_total = sum(r["games"] for r in rows) or 1
         groups: dict[tuple, Totals] = {}
         for r in rows:
             if wcode is not None and r["weapon"] != wcode:
+                continue
+            if rf is not None and r["character"] not in rf.codes:
                 continue
             key = (r["character"], r["weapon"]) if by_weapon else (r["character"],)
             groups.setdefault(key, Totals()).add(r)
@@ -560,14 +618,55 @@ class MetaStats:
         sort_ko = {"win": "승률", "top3": "TOP3", "rank": "평균 순위", "pick": "픽",
                    "rp": "평균 RP 변화"}.get(sort, "승률")
         wlabel = f" · {MASTERY_KO.get(wcode)}" if wcode else ""
+        wlabel += f" · 역할군 {rf.label}" if rf else ""
         direction = "하위(낮은 쪽부터)" if low else "순위"
         out = [f"실험체{'·무기' if by_weapon else ''} {sort_ko} {direction}{wlabel} ({scope.label}, {scope.rp_label},"
                f" {min_games}판 이상만, 실제 값 순서)"]
+        if rf:
+            out.append(rf.describe(self.gd))
         if not eligible:
             out.append(f"  {min_games}판 이상 모인 조합이 아직 없습니다.")
         for i, (k, t) in enumerate(eligible[:limit], 1):
             name = self.gd.character_name(k[0]) + (f"({MASTERY_KO.get(k[1], k[1])})" if by_weapon else "")
+            if rf and k[0] in rf.sub:
+                name += " [보조 역할]"
             out.append(f"{i}. {name}: {t.line()} · 픽 {pct(t.games / picks_total)}"
                        f" · 승률 판정: {verdict_short(t.wins, t.games, self.base_win)}")
+        if rf:
+            out.append(f"픽은 전체 실험체 선택 중 비율입니다. {ROLE_NOTE}")
+        out.append(self.footer(scope))
+        return "\n".join(out)
+
+    # --- 4. 역할군별 성적 ------------------------------------------------------
+    def role_stats(self, version: str | None = None, min_rp: int | None = None, tier: str | None = None) -> str:
+        """역할군(주 역할 기준)마다 판수·픽 비중·승률·TOP3·평균 순위·TK·딜·RP. 한 판은 한 역할군에만 셉니다."""
+        scope = self.scope(version, min_rp, tier)
+        if isinstance(scope, str):
+            return scope
+        roles = self.gd.character_roles
+        if not any(r1 for r1, _ in roles.values()):
+            return "실험체 역할군 정보가 아직 없습니다(게임 데이터 동기화 뒤에 볼 수 있어요)."
+        rows = self._char_rows(scope.patches, scope.min_bucket, scope.max_bucket)
+        picks_total = sum(r["games"] for r in rows) or 1
+        groups: dict[str, Totals] = {}
+        per_char: dict[str, dict[int, int]] = {}
+        for r in rows:
+            role = roles.get(r["character"], (None, None))[0] or "기타"
+            groups.setdefault(role, Totals()).add(r)
+            counts = per_char.setdefault(role, {})
+            counts[r["character"]] = counts.get(r["character"], 0) + r["games"]
+        order = [*ROLE_KO, "기타"]
+        out = [f"역할군별 성적 (주 역할 기준, {scope.label}, {scope.rp_label})"]
+        for role in sorted(groups, key=order.index):
+            t = groups[role]
+            name = ROLE_KO.get(role, "역할군 정보 없음")
+            n_chars = sum(1 for c, (r1, _) in roles.items() if (r1 or "기타") == role and c in self.gd.character_names)
+            top = sorted(per_char[role].items(), key=lambda kv: -kv[1])[:3]
+            top_names = ", ".join(self.gd.character_name(c) for c, _ in top)
+            out.append(f"- {name} (실험체 {n_chars}명): {t.line()} · 픽 비중 {pct(t.games / picks_total)}"
+                       f" · 승률 판정: {verdict_short(t.wins, t.games, self.base_win)} · 많이 한 실험체: {top_names}")
+        out.append("역할군 하나의 성적은 그 역할군 실험체 전체를 합친 값입니다. 딜·TK는 역할마다 하는 일이 달라"
+                   " 높고 낮음이 곧 잘하고 못함은 아닙니다. 그 역할군 안의 실험체 순위는 get_meta_ranking(role=...)."
+                   f" {ROLE_NOTE}")
         out.append(self.footer(scope))
         return "\n".join(out)

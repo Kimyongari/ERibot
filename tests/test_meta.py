@@ -670,3 +670,51 @@ def test_play_diagnosis_ranks_factors_by_evidence(meta_db, monkeypatch):
     text2 = diagnosis.diagnose(meta_db, PlayerReport("닉", season, ok, summarize(ok), summarize(ok), "랭크", 20))
     first2 = text2[text2.index("[먼저 볼 것"):text2.index("[강점]")]
     assert "번 크레딧" not in first2
+
+
+def test_parse_role_aliases():
+    from erbot.gamedata.constants import parse_role
+
+    assert parse_role("서포터") == parse_role("서폿") == parse_role("지원가 실험체") == ("Supporter",)
+    assert parse_role("브루저") == ("Warrior",) and parse_role("원딜") == ("Marksman",)
+    assert parse_role("딜러") == ("Mage", "Marksman") and parse_role("") is None
+    assert "역할군을 모릅니다" in parse_role("정글")
+
+
+def test_stats_by_role(meta_db):
+    """테스트맨: 주 역할 스킬 딜러·보조 역할 지원가, 다른맨: 전사(브루저)."""
+    from erbot.meta.vision import vision_stats
+
+    _load(meta_db, {101: "2025-03-02T15:00:00.000+0900", 102: "2025-03-02T16:00:00.000+0900"})
+    stats = MetaStats(meta_db)
+    brawler = stats.ranking("pick", min_games=1, tier="전체", role="브루저")
+    assert "역할군 전사(브루저)" in brawler and "다른맨" in brawler and "테스트맨" not in brawler
+    support = stats.ranking("pick", min_games=1, tier="전체", role="서포터")
+    assert "테스트맨(투척) [보조 역할]" in support and "다른맨" not in support
+    assert "보조 역할 1명(테스트맨)" in support and "무기군에 따라" in support
+    assert "역할군을 모릅니다" in stats.ranking(role="정글")
+    assert "실제 값 순서" in stats.ranking("pick", min_games=1, tier="전체")   # role 없으면 그대로
+
+    roles = stats.role_stats(tier="전체")
+    lines = {ln.split(" (")[0]: ln for ln in roles.splitlines() if ln.startswith("- ")}
+    assert set(lines) == {"- 스킬 딜러", "- 전사(브루저)"}           # 주 역할 기준: 한 판은 한 역할군에만
+    assert "2판" in lines["- 스킬 딜러"] and "14판" in lines["- 전사(브루저)"]
+    assert "픽 비중 12.5%" in lines["- 스킬 딜러"] and "많이 한 실험체: 테스트맨" in lines["- 스킬 딜러"]
+
+    one = stats.character_stats("테스트맨", tier="전체")
+    assert "- 역할군: 스킬 딜러(보조: 지원가(서포터))" in one
+
+    meta_db.execute("UPDATE mt_player SET view_score = 30 - game_rank, play_seconds = 1200")
+    text = vision_stats(stats, tier="전체")
+    assert "[역할군별 평균 (주 역할 기준)]" in text and "스킬 딜러: 시야 점수 29.0" in text
+    only = vision_stats(stats, tier="전체", role="서포터")
+    assert only.startswith("역할군 지원가(서포터) 시야 점수와 성적") and "플레이어 기록 2개" in only
+    assert "[역할군별 평균" not in only
+
+
+def test_role_stats_without_role_data(meta_db):
+    _load(meta_db, {101: "2025-03-02T15:00:00.000+0900"})
+    meta_db.execute("UPDATE gd_character SET role1 = NULL, role2 = NULL")
+    stats = MetaStats(meta_db)
+    assert "역할군 정보가 아직 없습니다" in stats.role_stats(tier="전체")
+    assert "역할군 정보가 아직 없습니다" in stats.ranking(role="탱커", tier="전체")

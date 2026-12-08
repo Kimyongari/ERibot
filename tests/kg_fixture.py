@@ -29,8 +29,9 @@ def seed(conn: Database) -> None:
             ("Item/Name/100", "시험 공"), ("Item/Name/200", "시험 투척기"), ("Item/Name/300", "시험 갑옷"),
             ("Trait/Name/7001", "시험 특성"), ("Skill/Group/Name/1001100", "시험 타격"),
         ])
-        conn.execute("INSERT INTO gd_character(code, weapon_codes) VALUES (1, '[\"HighAngleFire\"]')")
-        conn.execute("INSERT INTO gd_character(code, weapon_codes) VALUES (2, '[\"Glove\"]')")
+        conn.execute("INSERT INTO gd_character(code, weapon_codes, role1, role2)"
+                     " VALUES (1, '[\"HighAngleFire\"]', 'Mage', 'Supporter')")
+        conn.execute("INSERT INTO gd_character(code, weapon_codes, role1) VALUES (2, '[\"Glove\"]', 'Warrior')")
         conn.executemany(
             "INSERT INTO gd_item(code, kind, grade, weapon_type, material1, material2)"
             " VALUES (%s, %s, %s, %s, %s, %s)", [

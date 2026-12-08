@@ -56,6 +56,9 @@ CREATE TABLE IF NOT EXISTS gd_item (
     material1    INTEGER,                      -- 조합 재료 코드(없으면 NULL)
     material2    INTEGER
 );
+-- 공식 역할군(2026-12-08 추가): Character 표의 charArcheType1(주 역할)·charArcheType2(보조 역할, 없으면 NULL)
+ALTER TABLE gd_character ADD COLUMN IF NOT EXISTS role1 TEXT;
+ALTER TABLE gd_character ADD COLUMN IF NOT EXISTS role2 TEXT;
 -- 방어구 부위(2026-11-30 추가): Chest 옷 / Head 머리 / Arm 팔 / Leg 다리(신발). 무기는 kind = ItemWeapon
 ALTER TABLE gd_item ADD COLUMN IF NOT EXISTS armor_type TEXT;
 CREATE TABLE IF NOT EXISTS gd_trait (

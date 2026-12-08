@@ -1,5 +1,7 @@
 """문서(docs/ER_API.md)에 정의된 코드표."""
 
+import re
+
 # 숙련(무기) 코드 -> 한국어. 경기 기록의 bestWeapon, masteryLevel 키
 MASTERY_KO: dict[int, str] = {
     1: "글러브", 2: "톤파", 3: "방망이", 4: "채찍", 5: "투척", 6: "암기", 7: "활", 8: "석궁",
@@ -26,6 +28,35 @@ MATCHING_MODE_KO: dict[int, str] = {
 TRAIT_GROUP_KO: dict[str, str] = {
     "Havoc": "파괴", "Fortification": "저항", "Support": "지원", "Chaos": "혼돈",
 }
+
+# 공식 역할군(Character 표 charArcheType1/2). 이름은 언어 파일 CharArchetype/* 기준이고,
+# 이용자가 흔히 쓰는 말(브루저, 서포터)을 괄호로 붙입니다. 표기 'Assasin'은 게임 데이터 철자 그대로.
+ROLE_KO: dict[str, str] = {
+    "Tanker": "탱커", "Warrior": "전사(브루저)", "Assasin": "암살자", "Mage": "스킬 딜러",
+    "Marksman": "원거리 딜러", "Supporter": "지원가(서포터)",
+}
+# 이용자 표현 -> 역할군(공백 빼고 소문자로 비교). '딜러'는 스킬 딜러와 원거리 딜러를 함께 봅니다.
+ROLE_ALIASES: dict[str, tuple[str, ...]] = {
+    **{w: ("Tanker",) for w in ("탱커", "탱", "탱커형", "tank", "tanker")},
+    **{w: ("Warrior",) for w in ("전사", "브루저", "투사", "warrior", "bruiser")},
+    **{w: ("Assasin",) for w in ("암살자", "암살", "어쌔신", "어새신", "assassin", "assasin")},
+    **{w: ("Mage",) for w in ("스킬딜러", "스킬딜", "스증딜러", "메이지", "마법사", "법사", "mage")},
+    **{w: ("Marksman",) for w in ("원거리딜러", "원딜", "원거리", "평타딜러", "marksman", "adc")},
+    **{w: ("Supporter",) for w in ("지원가", "서포터", "서폿", "서포트", "힐러", "support", "supporter")},
+    **{w: ("Mage", "Marksman") for w in ("딜러", "dealer")},
+}
+
+
+def parse_role(text: str | None) -> tuple[str, ...] | str | None:
+    """'서포터' -> ('Supporter',). 비었으면 None, 모르는 말이면 안내 문장."""
+    if not text or not text.strip():
+        return None
+    key = re.sub(r"\s+", "", text).lower().removesuffix("실험체").removesuffix("포지션").removesuffix("역할")
+    if key in ROLE_ALIASES:
+        return ROLE_ALIASES[key]
+    known = ", ".join(dict.fromkeys(ROLE_KO.values()))
+    return f"'{text}' 역할군을 모릅니다. 가능한 값: {known}, 딜러(스킬 딜러 + 원거리 딜러)"
+
 
 ITEM_TABLES = ("ItemWeapon", "ItemArmor", "ItemSpecial", "ItemConsumable", "ItemMisc")
 SYNC_TABLES = ("Character", "CharacterMastery", "Trait", "Season", *ITEM_TABLES)

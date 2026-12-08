@@ -35,6 +35,11 @@ async def sync_gamedata(conn: Database, api: ErApiClient, *, force: bool = False
     if "ItemArmor" not in changed and conn.execute(
             "SELECT 1 FROM gd_item WHERE kind = 'ItemArmor' AND armor_type IS NULL LIMIT 1").fetchone():
         changed.append("ItemArmor")
+    # 역할군 칸도 나중에 추가해서, 하나도 안 채워졌으면 Character 표를 다시 받음
+    # (역할군이 없는 실험체가 하나라도 있을 때마다 받으면 동기화 때마다 언어 파일까지 다시 받게 됨)
+    if "Character" not in changed and conn.execute(
+            "SELECT 1 FROM gd_character HAVING count(*) > 0 AND count(role1) = 0").fetchone():
+        changed.append("Character")
     refresh_l10n = force or bool(changed) or _l10n_is_stale(conn)
 
     tables = {}
@@ -68,12 +73,18 @@ async def sync_gamedata(conn: Database, api: ErApiClient, *, force: bool = False
     return {"changed_tables": changed, "l10n_refreshed": l10n is not None, "l10n_changed": l10n_changed}
 
 
+def _role(value) -> str | None:
+    return value if value and value != "None" else None
+
+
 def _write_tables(conn: Database, tables: dict[str, list[dict]]) -> None:
     if "Character" in tables:
-        rows = [(r["code"], r.get("name")) for r in tables["Character"]]
+        rows = [(r["code"], r.get("name"), _role(r.get("charArcheType1")), _role(r.get("charArcheType2")))
+                for r in tables["Character"]]
         conn.executemany(
-            "INSERT INTO gd_character(code, name_en) VALUES (%s, %s) "
-            "ON CONFLICT(code) DO UPDATE SET name_en = excluded.name_en",
+            "INSERT INTO gd_character(code, name_en, role1, role2) VALUES (%s, %s, %s, %s) "
+            "ON CONFLICT(code) DO UPDATE SET name_en = excluded.name_en, role1 = excluded.role1,"
+            " role2 = excluded.role2",
             rows,
         )
     if "CharacterMastery" in tables:

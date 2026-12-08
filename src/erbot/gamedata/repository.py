@@ -54,6 +54,19 @@ class GameData:
                     owners.setdefault(name, char)
         return owners
 
+    @cached_property
+    def character_roles(self) -> dict[int, tuple[str | None, str | None]]:
+        """실험체 코드 -> (주 역할, 보조 역할). 게임 데이터 Character 표의 공식 역할군(ROLE_KO 키)."""
+        return {r["code"]: (r["role1"], r["role2"])
+                for r in self.conn.execute("SELECT code, role1, role2 FROM gd_character")}
+
+    def characters_in_role(self, roles: tuple[str, ...]) -> tuple[list[int], list[int]]:
+        """그 역할군이 주 역할인 실험체, 보조 역할인 실험체(코드 목록)."""
+        main = [c for c, (r1, _) in self.character_roles.items() if r1 in roles and c in self.character_names]
+        sub = [c for c, (r1, r2) in self.character_roles.items()
+               if r1 not in roles and r2 in roles and c in self.character_names]
+        return sorted(main, key=self.character_name), sorted(sub, key=self.character_name)
+
     def character_name(self, code: int | None) -> str:
         return self.character_names.get(code or -1, f"실험체#{code}")
 
