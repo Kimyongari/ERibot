@@ -113,11 +113,14 @@ def get_character_stats(name: str, version: Version = None, min_rp: int | None =
 
 @mcp.tool()
 @_doc
-def get_character_builds(name: str, kind: Literal["first", "final", "trait"] = "first", slot: str | None = "무기",
+def get_character_builds(name: str, kind: Literal["first", "final", "trait", "sub"] = "first",
+                         slot: str | None = "무기",
                          version: Version = None, min_rp: int | None = None, weapon: str | None = None,
                          limit: int = 8, tier: str | None = None, mode: Mode = "랭크") -> str:
     """실험체의 빌드 채택률과 그때 성적. kind: first(칸별로 처음 낀 에픽 이상 장비 = '첫템'),
-    final(최종 장비), trait(핵심 증강). slot: 무기/옷/머리/팔/다리 또는 '전체'(칸마다 상위 3개).
+    final(최종 장비), trait(핵심 증강 = 주 특성, 예: 와류·증폭 드론), sub(부특성, 예: 서큘러 시스템·오버워치·철갑탄.
+    첫 번째·두 번째 묶음마다 2개씩). slot: 무기/옷/머리/팔/다리 또는 '전체'(칸마다 상위 3개).
+    trait·sub는 slot을 무시합니다.
     '루치아 첫템 보통 뭐 가?' -> kind='first', slot='무기'. weapon으로 무기군(예: 저격총)을 좁힐 수 있습니다.
     final은 전설 이상 완성 장비만 셉니다(일찍 탈락한 판의 중간 장비는 빠짐).
     tier: 티어 구간. 아이언/브론즈/실버/골드/플래티넘/다이아몬드/메테오라이트/미스릴/데미갓/이터니티
@@ -178,6 +181,21 @@ def get_skill_order(character: str, weapon: str | None = None, version: Version 
 
     return _guard(_ranked_or_normal, mode, character, version, min_rp, tier,
                   lambda st, v, rp, t: skill_order_stats(st, character, v, rp, t, weapon))
+
+
+@mcp.tool()
+@_doc
+def compare_build_options(character: str, options: list[str], weapon: str | None = None, version: Version = None,
+                          min_rp: int | None = None, tier: str | None = None, mode: Mode = "랭크") -> str:
+    """한 실험체에서 장비·특성 조합마다 성적(판수, 승률, TOP3, 평균 등수, 평균 RP)을 나란히 비교합니다.
+    options: 조합 1~4개. 조합 안은 '+'로 잇습니다. 장비·주 특성·부특성 이름을 섞어 쓸 수 있습니다.
+    '아비게일 앙가르드 + 서큘러 시스템이 나아, 앙가르드 + 철갑탄이 나아?'
+    -> character='아비게일', options=['앙가르드 + 서큘러 시스템', '앙가르드 + 철갑탄'].
+    '서큘러 시스템이랑 철갑탄 중 뭐가 좋아?' -> options=['서큘러 시스템', '철갑탄'].
+    경기 단위 기록으로 계산해서 최근 패치만 됩니다. tier·min_rp는 get_character_builds와 같습니다."""
+    from erbot.meta.combos import compare_builds
+
+    return _guard(lambda: compare_builds(_stats(mode), character, options, weapon, version, min_rp, tier))
 
 
 @mcp.tool()

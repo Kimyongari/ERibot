@@ -195,6 +195,9 @@ ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS credit_gain INTEGER;     -- 번 �
 ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS credit_animal INTEGER;   -- 그중 야생동물·변이체로 번 것
 ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS rp_in_game SMALLINT;     -- 판 안에서 번 RP(입장료 빼기 전)
 ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS entry_cost SMALLINT;     -- 입장료(음수)
+-- 2026-12-09 추가: 부특성 4개 [첫 번째 묶음 2개, 두 번째 묶음 2개](API traitFirstSub, traitSecondSub), 빈 칸은 0.
+-- 그 전 경기는 `erbot meta-backfill`로 채움. 기록에 부특성이 없거나 다시 받지 못하면 빈 배열
+ALTER TABLE mt_player ADD COLUMN IF NOT EXISTS sub_traits INTEGER[];
 -- 요약표: 패치 x 실험체 x 무기 x RP 구간(1000 단위, 모르면 -1)
 CREATE TABLE IF NOT EXISTS mt_char_summary (
     patch        TEXT NOT NULL,
@@ -212,6 +215,7 @@ CREATE TABLE IF NOT EXISTS mt_char_summary (
     PRIMARY KEY (patch, character, weapon, rp_bucket)
 );
 -- 빌드 요약: kind = first(칸별 첫 장비) / final(칸별 최종 장비) / trait(핵심 증강, slot 0)
+-- / sub(부특성, slot 0 첫 번째 묶음·1 두 번째 묶음) / sub_games(부특성이 기록된 판 수, code 1)
 CREATE TABLE IF NOT EXISTS mt_build_summary (
     patch      TEXT NOT NULL,
     character  SMALLINT NOT NULL,

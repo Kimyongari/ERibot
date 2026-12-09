@@ -28,6 +28,7 @@ def seed(conn: Database) -> None:
             ("Character/Name/1", "테스트맨"), ("Character/Name/2", "다른맨"),
             ("Item/Name/100", "시험 공"), ("Item/Name/200", "시험 투척기"), ("Item/Name/300", "시험 갑옷"),
             ("Trait/Name/7001", "시험 특성"), ("Skill/Group/Name/1001100", "시험 타격"),
+            ("Trait/Name/7101", "시험 순환"), ("Trait/Name/7102", "시험 탄환"), ("Trait/Name/7201", "시험 보조"),
         ])
         conn.execute("INSERT INTO gd_character(code, weapon_codes, role1, role2)"
                      " VALUES (1, '[\"HighAngleFire\"]', 'Mage', 'Supporter')")
@@ -39,7 +40,8 @@ def seed(conn: Database) -> None:
                 (200, "ItemWeapon", "Epic", "HighAngleFire", 100, None),
                 (300, "ItemArmor", "Epic", None, None, None),
             ])
-        conn.execute("INSERT INTO gd_trait(code, trait_group) VALUES (7001, 'Havoc')")
+        conn.execute("INSERT INTO gd_trait(code, trait_group) VALUES (7001, 'Havoc'), (7101, 'Havoc'),"
+                     " (7102, 'Havoc'), (7201, 'Support')")
         for aid, version, date in PATCHES:
             conn.execute(
                 "INSERT INTO pn_patch(article_id, version, title, kind, published_at, updated_at, url, content_hash,"

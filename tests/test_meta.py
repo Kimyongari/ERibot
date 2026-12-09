@@ -45,13 +45,16 @@ def test_player_row_and_validation():
     assert row[:6] == (7, 0, 1, 5, 1, True)
     assert row[13] == [200, 300, 0, 0, 0] and row[14] == [200, 300, 0, 0, 0]
     assert row[15:18] == (None, 0, None) and row[18:22] == (None, None, None, None)   # 추가 정보가 없는 경기
-    assert row[22:] == (None,) * 12                                                     # 진단용 값도 없음
+    assert row[22:34] == (None,) * 12                                                   # 진단용 값도 없음
     rich = {**p, "totalVFCredits": [60, 70, 80, 50, 40, 30, 20, 10, 100, 100, 100, 100, 5], "playerDeaths": 4,
             "totalTKPerMin": [0, 1, 1, 2, 2, 3, 3, 4, 6, 6, 7, 9, 0, 0], "creditRevivalCount": 1, "gameRank": 3,
             "equipmentGrade": {"0": 5, "1": 5, "2": 4, "3": 6, "4": 4}, "totalGainVFCredit": 800, "crGetAnimal": 200,
             "crGetMutant": 50, "mmrGainInGame": 60, "mmrLossEntryCost": -45}
     # 5·8·12분 크레딧, 8·12분 팀 킬, 크레딧 부활, 초반 데스(4 - 부활 1 - 마지막 1), 등급 합, 크레딧, 동물, RP, 입장료
-    assert player_row(7, 0, rich)[22:] == (300, 360, 760, 4, 9, 1, 2, 24, 800, 250, 60, -45)
+    assert player_row(7, 0, rich)[22:34] == (300, 360, 760, 4, 9, 1, 2, 24, 800, 250, 60, -45)
+    assert row[-1] == []                                                                # 부특성 기록 없음
+    subbed = {**p, "traitFirstSub": [7101, 7201], "traitSecondSub": [7102]}
+    assert player_row(7, 0, subbed)[-1] == [7101, 7201, 7102, 0]
     assert "a" not in row and "p" not in row   # 닉네임은 저장하지 않음
     assert valid_game(_game(), SEASON) and not valid_game(_game()[:3], SEASON)
     bot_game = _game()
@@ -256,6 +259,60 @@ def _with_vision(game: list[dict]) -> list[dict]:
         p.update(viewContribution=40 - p["gameRank"] * 4, playTime=1400 - p["gameRank"] * 100,
                  addTelephotoCamera=10)
     return game
+
+
+def _sub_game(start: str = "2025-03-02T15:00:00.000+0900", *, second: int = 7102, win_second: int = 7102) -> list:
+    """테스트맨 1등은 두 번째 묶음에 win_second, 나머지 테스트맨은 second."""
+    rows = _game(start)
+    for p in rows:
+        p["traitFirstSub"], p["traitSecondSub"] = [7201, 0], [7101 if p["characterNum"] == 2 else second, 0]
+    rows[0]["traitSecondSub"] = [win_second, 0]
+    return rows
+
+
+def test_sub_traits_and_combos(meta_db):
+    from erbot.meta.combos import compare_builds
+
+    stats = MetaStats(meta_db)
+    old = {gid: _game() for gid in range(1, 3)}            # 부특성을 모으기 전 경기
+    asyncio.run(MetaCollector(FakeApi(old), meta_db, daily_games=100, pause=0).run(5))
+    refresh_summaries(meta_db, ["3.0"])
+    none_yet = stats.builds("테스트맨", "sub", tier="전체")
+    assert "아직 없습니다" in none_yet and "아무도 안 쓴다" in none_yet
+    assert "아직 없습니다" in compare_builds(stats, "테스트맨", ["시험 순환"], tier="전체")
+
+    new = {gid: _sub_game(win_second=7101 if gid % 2 else 7102) for gid in range(10, 50)}
+    asyncio.run(MetaCollector(FakeApi(new), meta_db, daily_games=100, pause=0).run(50))
+    refresh_summaries(meta_db, ["3.0"])
+    text = stats.builds("테스트맨", "sub", tier="전체")
+    assert "부특성이 기록된 40판 중" in text and "42판 중 95.2%" not in text
+    assert "[첫 번째 묶음]" in text and "시험 보조(지원): 채택 100.0%" in text
+    assert "[두 번째 묶음]" in text and "시험 탄환(파괴): 채택 50.0%" in text and "시험 순환(파괴): 채택 50.0%" in text
+    assert "kind='sub'" in stats.builds("테스트맨", "trait", tier="전체")
+
+    combo = compare_builds(stats, "테스트맨", ["시험 투척기 + 시험 순환", "시험 투척기 + 시험 탄환"], tier="전체")
+    assert "부특성이 기록된 판만" in combo
+    assert "- 테스트맨 전체(비교 기준): 40판" in combo
+    assert "- 시험 투척기 + 시험 순환: 20판" in combo and "- 시험 투척기 + 시험 탄환: 20판" in combo
+    assert "판정:" in combo
+    assert "여럿" in compare_builds(stats, "테스트맨", ["시험"], tier="전체")
+    assert "이름이 아닙니다" in compare_builds(stats, "테스트맨", ["없는것"], tier="전체")
+    items_only = compare_builds(stats, "테스트맨", ["시험 투척기"], tier="전체")
+    assert "부특성이 기록된 판만" not in items_only and "- 테스트맨 전체(비교 기준): 42판" in items_only
+
+
+def test_backfill_fills_sub_traits(meta_db):
+    from erbot.meta.backfill import backfill_details
+
+    asyncio.run(MetaCollector(FakeApi({1: _game()}), meta_db, daily_games=10, pause=0).run(5))
+    assert meta_db.execute("SELECT DISTINCT sub_traits FROM mt_player").fetchone()[0] == []   # 새 경기는 빈 배열
+    # 부특성을 모으기 전 경기처럼: 다른 값은 채워졌고 부특성만 없음
+    meta_db.execute("UPDATE mt_player SET view_score = 1, skill_order = 'Q', credit_8m = 1, sub_traits = NULL")
+    assert meta_db.execute("SELECT count(*) FROM mt_player WHERE sub_traits IS NULL").fetchone()[0] == 8
+    report = asyncio.run(backfill_details(FakeApi({1: _sub_game()}), meta_db, backoff_first=0, backoff_max=0))
+    assert report.games == 1
+    row = meta_db.execute("SELECT sub_traits FROM mt_player WHERE game_id = 1 AND slot = 0").fetchone()
+    assert row[0] == [7201, 0, 7102, 0]
 
 
 def test_backfill_vision(meta_db):

@@ -45,8 +45,11 @@ SYSTEM_PROMPT = """당신은 디스코드 서버의 이터널 리턴 도우미 '
   mode='일반'·'코발트').
   한 판 피드백 get_game_feedback(경기 번호, 닉네임). 번호 없이 "방금 판"이면 get_recent_matches의
   '경기 #번호'로 찾고, 닉네임 없이 번호만 주면 get_game_feedback(경기 번호)로 개요를 본 뒤 닉네임을 묻습니다.
-- 전체 통계: 실험체 성적 get_character_stats, 빌드 get_character_builds(kind first/final/trait), 순위 get_meta_ranking,
-  시야 get_vision_stats, 스킬 순서 get_skill_order, 티어 컷 get_tier_cutoffs.
+- 전체 통계: 실험체 성적 get_character_stats, 빌드 get_character_builds(kind first/final/trait/sub),
+  순위 get_meta_ranking, 시야 get_vision_stats, 스킬 순서 get_skill_order, 티어 컷 get_tier_cutoffs.
+  특성은 주 특성(와류·증폭 드론 같은 핵심 증강)이 kind='trait', 부특성(서큘러 시스템·오버워치·철갑탄 등)이 kind='sub'.
+  "앙가르드 + 서큘러 시스템 vs 앙가르드 + 철갑탄"처럼 장비·특성 조합끼리 비교는 compare_build_options.
+  한 도구 결과에 없다는 이유로 "아무도 안 쓴다"고 하지 말고, 다른 kind나 compare_build_options로 확인합니다.
   역할군(탱커·브루저·암살자·스킬 딜러·원거리 딜러·서포터)으로 물으면 역할군끼리 비교는 get_role_stats,
   그 역할군 안의 실험체 순위·시야는 get_meta_ranking·get_vision_stats의 role로 좁힙니다.
   구간은 tier("다이아" → '다이아몬드', "메테오 이상", "골드 이하") 또는 min_rp. "이번 시즌"이면 version='season'.

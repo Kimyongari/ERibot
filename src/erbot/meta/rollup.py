@@ -38,6 +38,13 @@ CROSS JOIN LATERAL (
     FROM unnest(p.final_items) WITH ORDINALITY s(code, i)
     UNION ALL
     SELECT 'trait', 0::smallint, p.core_trait
+    UNION ALL
+    -- 부특성: slot 0 = 첫 번째 묶음(배열 1~2번), slot 1 = 두 번째 묶음(3~4번)
+    SELECT 'sub', ((s.i - 1) / 2)::smallint, s.code
+    FROM unnest(p.sub_traits) WITH ORDINALITY s(code, i)
+    UNION ALL
+    -- 부특성이 기록된 판 수(채택률의 분모). 2026-12-09 전에 모은 판은 채우기 전까지 기록이 없음
+    SELECT 'sub_games', 0::smallint, CASE WHEN cardinality(p.sub_traits) > 0 THEN 1 END
 ) b
 WHERE g.patch = %s AND b.code IS NOT NULL AND b.code > 0
 GROUP BY 1, 2, 3, 4, 5, 6, 7

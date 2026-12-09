@@ -114,7 +114,20 @@ def player_row(game_id: int, slot: int, p: dict) -> tuple:
     return (game_id, slot, p["characterNum"], p.get("bestWeapon") or 0, p["gameRank"], bool(p.get("victory")),
             p.get("mmrBefore"), p.get("mmrGain"), p.get("teamKill"), p.get("playerKill"),
             p.get("playerAssistant"), p.get("damageToPlayer"), p.get("traitFirstCore") or None,
-            items("equipFirstItemForLog"), items("equipment"), *vision(p), *extra(p), *detail(p))
+            items("equipFirstItemForLog"), items("equipment"), *vision(p), *extra(p), *detail(p), sub_traits(p))
+
+
+def sub_traits(p: dict) -> list[int]:
+    """부특성 [첫 번째 묶음 2개, 두 번째 묶음 2개], 빈 칸은 0. 기록에 부특성이 없으면 빈 배열."""
+    first, second = p.get("traitFirstSub") or [], p.get("traitSecondSub") or []
+    if not first and not second:
+        return []
+
+    def two(codes: list) -> list[int]:
+        out = [int(c or 0) for c in codes[:2]]
+        return out + [0] * (2 - len(out))
+
+    return two(first) + two(second)
 
 
 def vision(p: dict) -> tuple[int | None, int, int | None]:
@@ -303,8 +316,8 @@ class MetaCollector:
             self.db.executemany(
                 "INSERT INTO mt_player(game_id, slot, character, weapon, game_rank, victory, mmr_before, mmr_gain,"
                 " team_kill, kills, assists, damage, core_trait, first_items, final_items, view_score, cameras,"
-                " play_seconds, deaths, monster_kill, damage_taken, skill_order, " + ", ".join(DETAIL_COLUMNS) + ")"
-                " VALUES (" + ", ".join(["%s"] * (22 + len(DETAIL_COLUMNS))) + ")"
+                " play_seconds, deaths, monster_kill, damage_taken, skill_order, " + ", ".join(DETAIL_COLUMNS)
+                + ", sub_traits) VALUES (" + ", ".join(["%s"] * (23 + len(DETAIL_COLUMNS))) + ")"
                 " ON CONFLICT DO NOTHING",
                 [player_row(game_id, i, p) for i, p in enumerate(players)])
         return patch

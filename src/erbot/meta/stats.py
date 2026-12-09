@@ -20,7 +20,9 @@ SLOTS = {0: "무기", 1: "옷", 2: "머리", 3: "팔", 4: "다리"}
 SLOT_ALIASES = {"무기": 0, "weapon": 0, "옷": 1, "chest": 1, "머리": 2, "head": 2, "팔": 3, "arm": 3,
                 "다리": 4, "leg": 4}
 KIND_KO = {"first": "칸별 첫 장비(처음 낀 에픽 이상)", "final": "최종 장비(전설 이상 완성 장비만)",
-           "trait": "핵심 증강"}
+           "trait": "핵심 증강(주 특성)", "sub": "부특성"}
+SUB_SLOTS = {0: "첫 번째 묶음", 1: "두 번째 묶음"}
+SUB_SINCE = "2026-12-09"   # 부특성을 모으기 시작한 날(그 전 경기는 일부만 다시 받아 채움)
 # 최종 장비는 탈락한 순간의 장비라, 일찍 탈락한 판의 중간 장비(에픽 등)가 섞이면 '승률 0%대 장비'처럼 보입니다.
 FINAL_GRADES = ("Legend", "Mythic")
 # 늦게 나오는 특수 재료: VF 혈액 샘플, 운석, 미스릴, 포스 코어, 생명의 나무
@@ -459,6 +461,9 @@ class MetaStats:
 
     # --- 2. 빌드 ----------------------------------------------------------
     def _code_name(self, kind: str, code: int) -> str:
+        if kind == "sub":
+            group = self.gd.trait_group(code)
+            return self.gd.trait_name(code) + (f"({group})" if group and group != "None" else "")
         return self.gd.trait_name(code) if kind == "trait" else self.gd.item_name(code)
 
     def builds(self, name: str, kind: str = "first", slot: str | None = "무기", version: str | None = None,
@@ -476,6 +481,8 @@ class MetaStats:
             return wcode
         if kind == "trait":
             slots = [0]
+        elif kind == "sub":
+            slots = list(SUB_SLOTS)
         elif not slot or slot in ("all", "전체", "전부"):
             slots = list(SLOTS)
         else:
@@ -493,7 +500,21 @@ class MetaStats:
         if not char_games:
             return self.no_data(code, cname, scope)
         wlabel = f" · {MASTERY_KO.get(wcode)}" if wcode else ""
-        out = [f"{cname}{wlabel} {KIND_KO[kind]} ({scope.label}, {scope.rp_label}, {char_games:,}판 중)"]
+        if kind == "sub":
+            recorded = self.db.execute("SELECT COALESCE(sum(games), 0) FROM mt_build_summary" + base_sql
+                                       + " AND kind = 'sub_games'", params).fetchone()[0]
+            if not recorded:
+                return (f"{cname}{wlabel} 부특성: 이 조건({scope.label}, {scope.rp_label})에서 부특성이 기록된 판이"
+                        f" 아직 없습니다. 에리봇은 {SUB_SINCE}부터 부특성을 모으기 시작했습니다."
+                        " '아무도 안 쓴다'는 뜻이 아니니 그렇게 답하지 마세요.")
+            share = recorded / char_games
+            out = [f"{cname}{wlabel} 부특성 ({scope.label}, {scope.rp_label}, 부특성이 기록된 {recorded:,}판 중)"]
+            if share < 0.95:
+                out.append(f"  (부특성은 {SUB_SINCE}부터 모아서 전체 {char_games:,}판 중 {pct(share)}에만"
+                           " 기록이 있습니다. 채택률·성적은 기록된 판 기준)")
+            char_games = recorded
+        else:
+            out = [f"{cname}{wlabel} {KIND_KO[kind]} ({scope.label}, {scope.rp_label}, {char_games:,}판 중)"]
         if kind == "final":
             out.append("  (일찍 탈락해 그 칸에 완성 장비가 없던 판은 빠지므로 칸별 채택률 합이 100%보다 작습니다)")
         grade_sql = (" AND code IN (SELECT code FROM gd_item WHERE grade = ANY(%s))" if kind == "final" else "")
@@ -505,14 +526,16 @@ class MetaStats:
                 " FROM mt_build_summary" + base_sql + " AND kind = %s AND slot = %s" + grade_sql +
                 " GROUP BY code ORDER BY sum(games) DESC LIMIT %s",
                 [*params, kind, s, *grade_params, per_slot]).fetchall()
-            if kind != "trait":
+            if kind == "sub":
+                out.append(f"[{SUB_SLOTS[s]}] (묶음마다 2개를 고르므로 채택률 합은 200%)")
+            elif kind != "trait":
                 out.append(f"[{SLOTS[s]}]")
             if not rows:
                 out.append("  기록 없음")
             prev_range: tuple[float, float] | None = None
             for r in rows:
                 note = " (표본 적음)" if r["games"] < MIN_GAMES else ""
-                late = " [후반 재료 장비]" if kind != "trait" and r["code"] in self.late_items else ""
+                late = " [후반 재료 장비]" if kind not in ("trait", "sub") and r["code"] in self.late_items else ""
                 lo, hi = wilson(r["wins"], r["games"])
                 if prev_range and lo <= prev_range[1] and hi >= prev_range[0]:
                     note += " (바로 위 선택과 승률 범위가 겹쳐 차이를 단정하기 어려움)"
@@ -527,6 +550,8 @@ class MetaStats:
         if kind == "final":
             out.append("  최종 장비 승률은 그 장비를 완성할 때까지 살아남은 판만 들어가 높게 나옵니다."
                        " '생존 보정' 줄(같은 시점까지 산 사람끼리 비교)을 기준으로 보세요.")
+        elif kind == "trait":
+            out.append("  부특성(묶음마다 2개)은 kind='sub'로 따로 봅니다.")
         elif any("[후반 재료 장비]" in r_line for r_line in out):
             out.append("  [후반 재료 장비]는 VF 혈액 샘플·운석·미스릴·포스 코어·생명의 나무가 들어가"
                        " 늦게 완성되는 장비라"
