@@ -58,8 +58,7 @@ async def get_recent_matches(nickname: str, count: int = 20) -> str:
 
 
 Mode = Literal["랭크", "일반", "코발트"]
-DIAGNOSIS_GAMES = 100   # 진단은 판수가 많을수록 뚜렷한 차이를 가려내기 쉬움
-DIAGNOSIS_PAGES = 20    # 다른 모드를 섞어 해도 100판을 채우도록 최대 200판까지 훑음(API 20번)
+DIAGNOSIS_GAMES = 40
 
 
 @cache
@@ -102,7 +101,7 @@ async def get_cobalt_matches(nickname: str, count: int = 20) -> str:
 
 @mcp.tool()
 async def analyze_player_style(nickname: str, mode: Mode = "랭크") -> str:
-    """닉네임의 이번 시즌 최근 경기(최대 100판) 플레이 진단: 최근 흐름, 실험체별 성적과 궁합, 주 실험체 빌드를
+    """닉네임의 이번 시즌 최근 경기(최대 40판) 플레이 진단: 최근 흐름, 실험체별 성적과 궁합, 주 실험체 빌드를
     같은 점수대 정석·성적 1위와 비교, 킬 관여율, 등수 영향이 큰 요인별 내 위치(강점·먼저 고칠 것), 탈락 시점,
     죽는 패턴, RP 구조. 'OO 분석해줘', 'OO 객관적 평가', 'OO 뭐가 부족해?'. mode는 일반·코발트를 요청할 때만
     (코발트는 승률 기준 성향 분석)."""
@@ -111,10 +110,7 @@ async def analyze_player_style(nickname: str, mode: Mode = "랭크") -> str:
 
     try:
         service = _service()
-        if mode == "코발트":
-            report = await service.mode_report(nickname, mode, 20)
-        else:
-            report = await service.mode_report(nickname, mode, DIAGNOSIS_GAMES, max_pages=DIAGNOSIS_PAGES)
+        report = await service.mode_report(nickname, mode, 20 if mode == "코발트" else DIAGNOSIS_GAMES)
         db = _mode_db(mode)
         text = diagnose(db, report, mode) if mode != "코발트" else None
         return text or analyze_style(db, report, mode)
