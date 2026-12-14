@@ -175,3 +175,49 @@ def test_lookup_blocked_during_maintenance_is_not_reported_as_missing(conn):
     with pytest.raises(RecordsUnavailable):
         asyncio.run(other._user_id("코깜기니"))
     assert api.calls[-2:] == ["코깜기니", "응가링가"]
+
+
+class _PagedApi:
+    """최근 경기 목록을 10판씩 돌려주는 가짜 API. games는 최신 순 (모드, 시즌)."""
+
+    def __init__(self, games: list[tuple[int, int]]) -> None:
+        self.games, self.calls = games, 0
+
+    async def user_games(self, uid, cursor=None):
+        self.calls += 1
+        start = cursor or 0
+        page = [{"gameId": start + i + 1, "matchingMode": mode, "seasonId": sid, "gameRank": 3}
+                for i, (mode, sid) in enumerate(self.games[start:start + 10])]
+        nxt = start + 10 if start + 10 < len(self.games) else None
+        return page, nxt
+
+
+def _paged_service(conn, games):
+    import asyncio  # noqa: F401
+
+    from erbot.records.service import RecordsService
+
+    api = _PagedApi(games)
+    service = RecordsService(api, conn)
+
+    async def summary(nickname):
+        return PlayerSummary(nickname, 30, "현재 시즌", 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0)
+
+    async def user_id(nickname):
+        return "uid"
+
+    service.summary, service._user_id = summary, user_id
+    return api, service
+
+
+def test_mode_report_reads_up_to_100_and_stops_at_last_season(conn):
+    import asyncio
+
+    # 랭크 120판(이번 시즌)과 일반 30판이 섞임: 100판을 채울 때까지만 훑음
+    api, service = _paged_service(conn, [(3, 30), (3, 30), (3, 30), (2, 0)] * 40 + [(3, 29)] * 50)
+    report = asyncio.run(service.mode_report("닉", "랭크", 100, max_pages=20))
+    assert len(report.matches) == 100 and not report.complete and api.calls == 14
+    # 이번 시즌 랭크가 23판뿐: 지난 시즌 경기가 나온 쪽에서 멈추고 '다 모음'으로 표시
+    api, service = _paged_service(conn, [(3, 30)] * 23 + [(3, 29)] * 200)
+    report = asyncio.run(service.mode_report("닉", "랭크", 100, max_pages=20))
+    assert len(report.matches) == 23 and report.complete and api.calls == 3

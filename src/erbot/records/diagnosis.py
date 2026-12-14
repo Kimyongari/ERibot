@@ -41,7 +41,6 @@ MIN_POPULATION = 2000  # 비교 기준 전체 표본이 이보다 적으면 진�
 NOISE_Z = 2.0          # 기준과의 차이가 판마다 흔들리는 폭(표준오차)의 이 배수를 넘으면 '뚜렷함'(약 95%)
 TREND_Z = 1.5          # 이 배수를 넘으면 '그런 편'(약 87%, 확실하지는 않음)
 Z_FLAG = 0.25          # 그리고 모집단 표준편차의 이만큼은 벗어나야 강점·보완으로 침
-IMPACT_MIN = 0.1       # '먼저 볼 것'·'강점'에 올리는 최소 관련 크기(평균 등수)
 EFFECT_BIG, EFFECT_MID = 0.7, 0.45   # 등수 영향 '큼'/'보통'의 경계(좋은 25%와 나쁜 25%의 평균 등수 차이)
 REFERENCE_GAP = 0.3    # 중요도(평균 등수 차이)가 이보다 작으면 '참고 지표'
 # (이름, 시작 분, 끝 분): 탈락 시점 구간. 생존 분 단위라 경계는 분으로 맞춤(자동 부활 종료는 약 8분 20초)
@@ -98,7 +97,8 @@ class Finding:
 
     @property
     def listed(self) -> bool:
-        return self.verdict not in ("비슷", "판정 불가") and abs(self.impact or 0) >= IMPACT_MIN
+        """표시(🟢🟡🟠🔴)가 붙은 요인은 모두 강점·먼저 볼 것에 넣습니다(표시와 목록이 어긋나지 않게)."""
+        return self.verdict not in ("비슷", "판정 불가")
 
     def fmt(self, x: float) -> str:
         return f"{x:,.{self.factor.digits}f}"

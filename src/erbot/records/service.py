@@ -25,6 +25,7 @@ SQUAD = 3
 RANKED = 3
 MODE_CODE = {"랭크": 3, "일반": 2, "코발트": 6}   # 모드별 최근 경기 도구가 쓰는 matchingMode
 MODE_PAGES = 8   # 모드별 최근 경기를 찾을 때 훑는 최대 쪽 수(한 쪽 10판, API 1번)
+MODE_MAX_GAMES = 100
 EQUIPMENT_SLOTS = ("0", "1", "2", "3", "4")  # 무기, 옷, 머리, 팔, 다리
 SLOT_KO = dict(zip(EQUIPMENT_SLOTS, ("무기", "옷", "머리", "팔", "다리"), strict=True))
 
@@ -347,21 +348,24 @@ class RecordsService:
         season = await self.summary(nickname)   # 시즌 번호·현재 RP(랭크 기록이 없어도 시즌 정보는 옴)
         gd = GameData(self.conn)
         uid = await self._user_id(nickname)
-        count = max(1, min(count, 40))
+        count = max(1, min(count, MODE_MAX_GAMES))
         picked: list[MatchRecord] = []
-        cursor, scanned = None, 0
+        cursor, scanned, past_season = None, 0, False
         for _ in range(max_pages):
             page, cursor = await self.api.user_games(uid, cursor)
             scanned += len(page)
             for g in page:
+                sid = _season_of(g, gd)
+                if sid is not None and sid != season.season_id:
+                    past_season = True     # 목록은 최신 순: 지난 시즌 경기가 나오면 그 뒤도 모두 지난 시즌
+                    continue
                 if g.get("matchingMode") == code:
-                    m = self._match(g, gd)
-                    if m.season_id == season.season_id:
-                        picked.append(m)
-            if len(picked) >= count or not page or not cursor:
+                    picked.append(self._match(g, gd))
+            if len(picked) >= count or past_season or not page or not cursor:
                 break
         matches = picked[:count]
-        complete = len(picked) < count and (not page or not cursor)   # 목록 끝까지 봤는데 모자람
+        # 이번 시즌 그 모드 경기를 다 모음(목록 끝 또는 지난 시즌까지 봄)
+        complete = len(picked) < count and (past_season or not page or not cursor)
         recent = summarize(matches)
         return PlayerReport(season.nickname, season, matches, recent, recent if matches else None, mode, scanned,
                             complete)
