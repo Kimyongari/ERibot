@@ -8,7 +8,7 @@
 
 from collections import Counter, defaultdict
 
-from erbot.meta.stats import MetaStats, patch_mark, pct, wilson
+from erbot.meta.stats import MetaStats, patch_mark, pct
 from erbot.meta.vision import _where
 
 BASIC = "QWE"
@@ -43,11 +43,8 @@ def _group_lines(groups: dict[str, list], total: int, top: int) -> list[str]:
     for key, rows in sorted(groups.items(), key=lambda kv: -len(kv[1]))[:top]:
         n = len(rows)
         wins = sum(1 for r in rows if r["victory"])
-        lo, hi = wilson(wins, n)
         avg_rank = sum(r["game_rank"] for r in rows) / n
-        note = " (표본 적음)" if n < MIN_ROWS else ""
-        out.append(f"  - {key}: {pct(n / total)} ({n:,}판) · 승률 {pct(wins / n)} (범위 {pct(lo)}~{pct(hi)})"
-                   f" · 평균 {avg_rank:.2f}등{note}")
+        out.append(f"  - {key}: {pct(n / total)} ({n:,}판) · 승률 {pct(wins / n)} · 평균 {avg_rank:.2f}등")
     return out
 
 
@@ -92,8 +89,6 @@ def skill_order_stats(stats: MetaStats, character: str, version: str | None = No
         out += _group_lines(priorities, n_pri, 4)
         out.append("[가장 흔한 1~11레벨 전체 순서]")
         out += _group_lines(full, n_pri, 3)
-    out.append("주의: 우선순위는 11레벨까지 살아남은 판만 셉니다."
-               " 승률 차이는 순서 자체보다 실험체 숙련도·운영 차이일 수"
-               " 있고, 범위가 겹치면 의미 있는 차이로 보기 어렵습니다.")
+    out.append("참고: 우선순위는 11레벨까지 살아남은 판만 셉니다.")
     out.append(patch_mark(scope))
     return "\n".join(out)

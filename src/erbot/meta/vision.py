@@ -154,8 +154,8 @@ def vision_stats(stats: MetaStats, character: str | None = None, version: str | 
             out.append(f"- 분당 시야가 낮은 실험체: {names(rows[-5:][::-1])}")
     if rf:
         out.append(ROLE_NOTE)
-    out.append("주의: 시야 점수는 오래 살아남을수록 쌓여서 순위와 저절로 엮입니다. '같은 생존 시간대끼리 비교'와"
-               " '분당 시야'가 시야 자체의 효과에 더 가깝고, 그래도 상관관계일 뿐 원인이라고 단정할 수는 없습니다.")
+    out.append("참고: 시야 점수는 오래 살아남을수록 쌓여 순위와 저절로 엮이므로, 시야 자체의 효과는"
+               " '같은 생존 시간대끼리 비교'와 '분당 시야'로 봅니다.")
     out.append(f"📊 표본: {scope.label} {stats.mode_label}(에리봇이 모은 경기 단위 기록),"
                " 시야 점수 = API viewContribution")
     out.append(patch_mark(scope))

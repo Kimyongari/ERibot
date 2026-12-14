@@ -49,8 +49,10 @@ class AgentAnswer:
 class Agent:
     def __init__(self, llm: AsyncAnthropic, model: str, hub: McpHub,
                  latest_patch: Callable[[], str | None], max_steps: int = 6,
-                 allowed_tools: set[str] | None = None, effort: str = "medium") -> None:
+                 allowed_tools: set[str] | None = None, effort: str = "medium",
+                 question_hint: Callable[[str], str | None] | None = None) -> None:
         self.llm = llm
+        self.question_hint = question_hint   # 질문 속 실험체·장비·특성 이름을 알려 주는 한 줄(없으면 None)
         self.model = model
         self.hub = hub
         self.latest_patch = latest_patch
@@ -72,7 +74,7 @@ class Agent:
         latest = self.latest_patch()
         # 도구 -> 시스템 순으로 캐시됩니다. 시스템 프롬프트는 날짜·최신 패치만 바뀌어 하루 안에서는 같습니다
         system = [{"type": "text", "text": build_system_prompt(latest), "cache_control": {"type": "ephemeral"}}]
-        messages: list[dict] = [*(history or []), {"role": "user", "content": question}]
+        messages: list[dict] = [*(history or []), {"role": "user", "content": self._user_content(question)}]
         tools = self._tools()
         result = AgentAnswer(text="")
 
@@ -99,6 +101,17 @@ class Agent:
         self._count(result, response)
         result.text = ensure_version_footer(self._final_text(response), result.tools_used, latest)
         return result
+
+    def _user_content(self, question: str) -> str | list[dict]:
+        hint = None
+        if self.question_hint is not None:
+            try:
+                hint = self.question_hint(question)
+            except Exception:  # 이름 표를 못 만들어도 답은 이어 감
+                log.exception("질문 속 이름 확인 실패")
+        if not hint:
+            return question
+        return [{"type": "text", "text": question}, {"type": "text", "text": hint}]
 
     @staticmethod
     def _final_text(response) -> str:

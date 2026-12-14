@@ -32,6 +32,7 @@ from erbot.meta.factors import (
     importance,
     rp_by_rank,
 )
+from erbot.records.insights import build_lines, character_lines, involvement_line, trend_lines
 from erbot.records.service import MatchRecord, PlayerReport
 
 MIN_GAMES = 5          # 지표 하나를 판정하는 데 필요한 판 수
@@ -161,32 +162,31 @@ MARK = {"강점": "🟢 강점", "강점 경향": "🟡 좋은 편", "비슷": "
         "보완": "🔴 보완", "판정 불가": "⚪ 판정 불가"}
 
 
-def _status(x: Finding) -> str:
-    """사용자에게 그대로 보여 줄 한마디: 표시 + 같은 점수대에서의 위치."""
+def _position(x: Finding) -> str:
     v = x.verdict
     if v == "판정 불가":
-        return f"{MARK[v]}(해당 판이 {MIN_GAMES}판 미만)"
-    if v == "비슷":
-        return f"{MARK[v]}(같은 점수대 평균과 뚜렷한 차이 없음)"
-    return f"{MARK[v]}(같은 점수대 {_standing(x)} 수준)"
+        return f"판정 불가({MIN_GAMES}판 미만)"
+    return "평균 수준" if v == "비슷" else _standing(x)
 
 
 def _finding_lines(x: Finding, order: int | None = None) -> list[str]:
+    """답에 그대로 옮길 한 줄: '🟢 초반 성장(8분까지 번 크레딧) 595 · 평균 538 → 상위 약 15% · 영향 큼'."""
     f = x.factor
-    kind = f"{f.min_minute}분 이상 산 판끼리 비교" if f.min_minute else "생존 시간이 같은 판끼리 비교"
+    mark = MARK[x.verdict].split()[0]
     head = f"{order}. " if order else "- "
-    lines = [f"{head}{f.label} · 등수 영향 {_effect(x)} ({'높을수록' if f.higher_better else '낮을수록'} 좋음)"]
-    if x.imp is not None:
+    lines = [f"{head}{mark} {f.label} {x.fmt(x.mine)} · 평균 {x.fmt(x.base)} → {_position(x)} · 영향 {_effect(x)}"
+             f" ({x.games}판, {'높을수록' if f.higher_better else '낮을수록'} 좋음)"]
+    if x.imp is not None and order == 1:   # 근거는 영향이 가장 큰 요인에만(답에서 한 문장으로 씀)
         worse, better = (x.imp.lo_rank, x.imp.hi_rank) if f.higher_better else (x.imp.hi_rank, x.imp.lo_rank)
         t3w, t3b = (x.imp.lo_top3, x.imp.hi_top3) if f.higher_better else (x.imp.hi_top3, x.imp.lo_top3)
+        kind = f"{f.min_minute}분 이상 산 판끼리 비교" if f.min_minute else "생존 시간이 같은 판끼리 비교"
         lines.append(f"   근거: 이 값이 좋은 쪽 25%는 TOP3에 {t3b:.0%} 들었고(평균 {better:.1f}등), 나쁜 쪽 25%는 "
                      f"{t3w:.0%}(평균 {worse:.1f}등) · {kind}")
-    lines.append(f"   이 플레이어 {x.fmt(x.mine)} · 같은 점수대 평균 {x.fmt(x.base)} ({x.games}판) → {_status(x)}")
     return lines
 
 
 def _short(x: Finding) -> str:
-    return f"- {x.factor.label}: {x.fmt(x.mine)} (평균 {x.fmt(x.base)}) → {_status(x)} · 등수 영향 {_effect(x)}"
+    return _finding_lines(x)[0]
 
 
 def _rank_spread(matches: list[MatchRecord]) -> str:
@@ -288,11 +288,8 @@ def _death_lines(db: Database, matches: list[MatchRecord]) -> list[str]:
         def top(c: Counter, k: int = 4) -> str:
             return ", ".join(f"{name} {cnt}" for name, cnt in c.most_common(k))
 
-        lines.append(f"- 기록된 사망 {recorded}건(게임사 기록은 판당 최대 3건)")
         if who:
-            lines.append(f"- 처치한 실험체: {top(who)}")
-        if how:
-            lines.append(f"- 사망 원인: {top(how)}")
+            lines.append(f"- 나를 처치한 실험체(최대 판당 3건 기록): {top(who)}")
         if where:
             lines.append(f"- 사망 지역: {top(where)}")
         if zone:
@@ -318,9 +315,8 @@ def _contrast_lines(matches: list[MatchRecord]) -> list[str]:
         se = math.sqrt(sum((v - ma) ** 2 for v in a) / (len(a) - 1) / len(a)
                        + sum((v - mb) ** 2 for v in b) / (len(b) - 1) / len(b))
         gap = abs(ma - mb)
-        note = ("뚜렷한 차이" if gap > NOISE_Z * se else "차이가 있는 편" if gap > TREND_Z * se
-                else "차이가 판마다 흔들리는 폭 안")
-        lines.append(f"- {f.label}: {ma:,.{f.digits}f} vs {mb:,.{f.digits}f} ({note})")
+        if gap > TREND_Z * se:   # 판마다 흔들리는 폭 안의 차이는 보여 주지 않음
+            lines.append(f"- {f.label}: {ma:,.{f.digits}f} vs {mb:,.{f.digits}f}")
     return lines if len(lines) > 1 else []
 
 
@@ -349,6 +345,11 @@ def diagnose(db: Database, report: PlayerReport, mode: str = "랭크") -> str | 
     chars = Counter(m.character for m in matches).most_common(3)
     out.append(f"- 최근 {n}판: 평균 등수 {sum(m.rank for m in matches) / n:.1f} · {_rank_spread(matches)}")
     out.append(f"- 주로 한 실험체: {', '.join(f'{c} {k}판' for c, k in chars)}")
+    out += involvement_line(db, matches, patch, rp)
+    out += trend_lines(matches)
+    gd = GameData(db)
+    out += character_lines(db, gd, matches, patch, rp)
+    out += build_lines(db, gd, matches, patch, rp)
     out += _phase_lines(grid, matches)
     scope = f"RP {max(0, rp - 1000):,}~{rp + 1000:,}" if rp is not None else "모든"
     out.append(f"[등수 영향이 큰 순서] 근거: {patch} 패치 {mode_name} 실제 경기. "
@@ -358,22 +359,18 @@ def diagnose(db: Database, report: PlayerReport, mode: str = "랭크") -> str | 
     for i, x in enumerate(main, 1):
         out += _finding_lines(x, i)
     if refs:
-        out.append("[참고 지표] 생존 시간이 같은 판끼리 보면 등수 영향이 거의 없음. 약점으로 지목하지 마세요")
-        for x in refs:
-            out += _finding_lines(x)
+        out.append("[참고 지표: 생존 시간이 같은 판끼리는 등수와 관련 거의 없음. 강점·약점으로 말하지 않음]")
+        out += [f"- {x.factor.label}: {x.fmt(x.mine)} (평균 {x.fmt(x.base)})" for x in refs]
     weak = sorted((x for x in main if x.listed and x.z < 0), key=lambda x: (not x.clear, x.impact))
     strong = sorted((x for x in main if x.listed and x.z > 0), key=lambda x: (not x.clear, -x.impact))
     out.append("[먼저 볼 것: 뚜렷한 것부터, 그 안에서는 등수 영향이 큰 순서]")
-    out += [_short(x) for x in weak] or [
-        "- 없음(등수 영향이 있는 요인 중 평균보다 뒤처진 것이 없음). 억지로 약점을 만들지 마세요"]
+    out += [_short(x) for x in weak] or ["- 없음(등수 영향이 있는 요인 중 평균보다 뒤처진 것이 없음)"]
     out.append("[강점]")
-    out += [_short(x) for x in strong] or ["- 없음(평균보다 뚜렷이 좋은 요인 없음)"]
+    out += [_short(x) for x in strong] or ["- 없음"]
     out += _contrast_lines(matches)
     out += _death_lines(db, matches)
     if mode == "랭크":
         out += _rp_lines(db, matches)
-    out.append("참고: 등수는 3인 1팀의 팀 순위입니다. '등수 영향'은 실제 경기에서 함께 나타난 차이(상관)이지 "
-               "원인이 증명된 값은 아닙니다. '상위·하위 약 N%'는 어림값입니다. 판수는 판정에 이미 반영했으니 "
-               "'판수가 적어 부정확하다'는 단서는 붙이지 않습니다.")
+    out.append("참고: 등수는 3인 1팀의 팀 순위입니다. 판수는 판정에 이미 반영했습니다.")
     out.append(f"📌 기준: {mode_name} · 이번 시즌 최근 {n}판 · 비교 {scope} 구간, {patch} 패치 경기")
     return "\n".join(out)

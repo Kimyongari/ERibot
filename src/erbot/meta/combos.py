@@ -10,7 +10,7 @@
 import re
 
 from erbot.gamedata.constants import MASTERY_KO
-from erbot.meta.stats import MIN_GAMES, SUB_SINCE, MetaStats, patch_mark, pct, wilson
+from erbot.meta.stats import MIN_GAMES, SUB_SINCE, MetaStats, patch_mark, pct
 
 MAX_OPTIONS = 4
 
@@ -39,11 +39,29 @@ def _line(label: str, row, base_games: int) -> str:
     games, wins, top3, rank_sum, rp_sum, rp_n = row
     if not games:
         return f"- {label}: 기록 없음"
-    lo, hi = wilson(wins, games)
     rp = f" · 평균 RP {rp_sum / rp_n:+.1f}" if rp_n else ""
-    note = " (표본 적음)" if games < MIN_GAMES else ""
     return (f"- {label}: {games:,}판(이 실험체 판의 {pct(games / base_games)}) · 승률 {pct(wins / games)}"
-            f"(범위 {pct(lo)}~{pct(hi)}) · TOP3 {pct(top3 / games)} · 평균 {rank_sum / games:.2f}등{rp}{note}")
+            f" · TOP3 {pct(top3 / games)} · 평균 {rank_sum / games:.2f}등{rp}")
+
+
+def _verdict(results: list[tuple[str, tuple]]) -> str:
+    """지표마다 앞선 조합을 고르고, 평균 등수(가장 안정적인 지표)로 종합합니다. 30판 미만 조합은 판정에서 뺍니다."""
+    ok = [(label, row) for label, row in results if row[0] >= MIN_GAMES]
+    small = [label for label, row in results if 0 < row[0] < MIN_GAMES]
+    if len(ok) < 2:
+        return (f"판정: {MIN_GAMES}판 넘게 모인 조합이 하나뿐이라 비교할 상대가 없습니다"
+                + (f"({', '.join(small)}은(는) {MIN_GAMES}판 미만)." if small else "."))
+    by_rank = sorted(ok, key=lambda x: x[1][3] / x[1][0])
+    best = by_rank[0][0]
+    win = max(ok, key=lambda x: x[1][1] / x[1][0])[0]
+    top3 = max(ok, key=lambda x: x[1][2] / x[1][0])[0]
+    text = f"판정: '{best}'가 가장 좋습니다(평균 등수 기준)."
+    others = [f"{name} 1위는 '{who}'" for name, who in (("승률", win), ("TOP3", top3)) if who != best]
+    if others:
+        text += " 다만 " + ", ".join(others) + "입니다."
+    if small:
+        text += f" {', '.join(small)}은(는) {MIN_GAMES}판 미만이라 판정에서 뺐습니다."
+    return text
 
 
 def compare_builds(stats: MetaStats, character: str, options: list[str], weapon: str | None = None,
@@ -121,21 +139,8 @@ def compare_builds(stats: MetaStats, character: str, options: list[str], weapon:
         row = stats.db.execute(agg + where + sql, params + extra).fetchone()
         results.append((label, row))
         out.append(_line(label, row, base[0]))
-    ok = [(label, row) for label, row in results if row[0] >= MIN_GAMES]
-    if len(ok) >= 2:
-        (a, ra), (b, rb) = sorted(ok, key=lambda x: -x[1][1] / x[1][0])[:2]
-        alo, _ = wilson(ra[1], ra[0])
-        _, bhi = wilson(rb[1], rb[0])
-        if alo > bhi:
-            out.append(f"판정: '{a}'의 승률이 '{b}'보다 뚜렷이 높습니다(승률 범위가 겹치지 않음).")
-        else:
-            out.append(f"판정: '{a}'와 '{b}'의 승률 범위가 겹쳐 승률 차이를 단정하기 어렵습니다."
-                       " TOP3와 평균 등수도 함께 보세요.")
-    elif len(results) >= 2:
-        out.append(f"판정: {MIN_GAMES}판 넘게 모인 조합이 둘 이상 없어 비교를 단정할 수 없습니다.")
-    out.append("장비는 처음 낀 장비나 최종 장비 중 어디든 있으면 '썼다'고 셉니다."
-               " 늦게 완성되는 장비가 한쪽에만 들어가면 오래 살아남은 판이 몰려 그쪽 성적이 좋게 나오니,"
-               " 장비는 같고 특성만 다른 비교가 가장 공정합니다.")
+    if len(results) >= 2:
+        out.append(_verdict(results))
     out.append(f"📊 표본: 에리봇이 모은 {stats.mode_label} 경기 단위 기록")
     out.append(patch_mark(scope))
     return "\n".join(out)

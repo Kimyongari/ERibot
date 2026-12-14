@@ -147,7 +147,7 @@ def test_stats_builds_and_ranking(meta_db):
     _load(meta_db, {201: "2025-03-02T15:00:00.000+0900", 202: "2025-03-03T15:00:00.000+0900"})
     stats = MetaStats(meta_db)
     text = stats.character_stats("테스트맨")
-    assert "3.0 패치" in text and "2판" in text and "승률 100.0%" in text and "표본이 2판뿐" in text
+    assert "3.0 패치" in text and "2판" in text and "승률 100.0%" in text and "표본이" not in text
     builds = stats.builds("테스트맨", "first", "무기")
     assert "시험 투척기: 채택 100.0%" in builds
     traits = stats.builds("테스트맨", "trait")
@@ -344,7 +344,7 @@ def test_vision_stats(meta_db):
     text = vision_stats(stats)
     assert "플레이어 기록 280개(경기 35판" in text and "순위와의 상관계수: 시야 점수 -1.00" in text
     assert "[시야 점수 5분위" in text and "[분당 시야 5분위" in text and "다이아몬드: 시야 점수" in text
-    assert "주의: 시야 점수는 오래 살아남을수록" in text
+    assert "참고: 시야 점수는 오래 살아남을수록" in text
     one = vision_stats(stats, character="테스트맨")
     assert "테스트맨 시야 점수와 성적" in one and "구간별 비교는 하지 않습니다" in one   # 35개라 분위 비교 안 함
     assert "기록이 없습니다" in vision_stats(stats, tier="골드")
@@ -375,7 +375,7 @@ def test_skill_order_and_extra_columns(meta_db):
     refresh_summaries(meta_db, ["3.0"])
     text = skill_order_stats(MetaStats(meta_db), "테스트맨")
     assert "[1~3레벨 시작 순서]" in text and "E→Q→W: 100.0% (35판)" in text and "Q > E > W" in text
-    assert "범위" in text
+    assert "범위" not in text
 
 
 def test_wilson_shrink_and_patch_transition(meta_db):
@@ -413,7 +413,7 @@ def test_final_builds_survival_adjusted_and_late_items(meta_db):
     stats = MetaStats(meta_db)
     assert 200 in stats.late_items
     text = stats.builds("다른맨", kind="final", slot="무기")
-    assert "시험 투척기 [후반 재료 장비]" in text and "생존 보정 승률:" in text and "범위" in text
+    assert "시험 투척기 [후반 재료 장비]" in text and "생존 보정 승률:" in text
 
 
 def test_player_style(meta_db):
@@ -575,7 +575,7 @@ def test_cobalt_stats_use_two_team_base(normal_db):
 
     stats = MetaStats(normal_db, "코발트")
     assert stats.base_win == 0.5 and "승률 50%" in stats.base_note and "4인 2팀" in stats.mode_label
-    assert "기준값 50%" in verdict(52, 100, 0.5) and "뚜렷이 높음" in verdict(80, 100, 0.5)
+    assert verdict(52, 100, 0.5) == "승률이 기준값(50%) 수준" and verdict(80, 100, 0.5) == "승률이 기준값(50%)보다 높음"
 
     class S:
         mode, rp_label = "코발트", "RP 구분 없음"
@@ -614,8 +614,8 @@ def test_ranking_low_order_and_sort_value(meta_db):
     assert "실제 값 순서" in high and "하위(낮은 쪽부터)" in low and "승률 판정: " in high
     from erbot.meta.stats import verdict_short
 
-    assert verdict_short(30, 100) == "기준보다 뚜렷이 높음" and verdict_short(2, 100) == "기준보다 뚜렷이 낮음"
-    assert verdict_short(15, 100).startswith("기준과 차이 불확실")
+    assert verdict_short(30, 100) == "기준보다 높음" and verdict_short(2, 100) == "기준보다 낮음"
+    assert verdict_short(15, 100) == "기준 수준"
     assert first(high).split(":")[0] != first(low).split(":")[0]
     import re
 
@@ -713,15 +713,20 @@ def test_play_diagnosis_ranks_factors_by_evidence(meta_db, monkeypatch):
     text = diagnosis.diagnose(meta_db, report)
     assert text.startswith("닉 플레이 진단 (랭크 게임, 이번 시즌 최근 20판, RP 6,200 (메테오라이트))")
     main = text[text.index("[등수 영향이 큰 순서]"):text.index("[먼저 볼 것")]
-    assert "초반 성장(8분까지 번 크레딧) · 등수 영향 큼" in main and "🔴 보완(같은 점수대 하위 약" in main
+    assert "🔴 초반 성장(8분까지 번 크레딧) " in main and "→ 하위 약" in main and "· 영향 큼 (" in main
     assert "근거: 이 값이 좋은 쪽 25%는 TOP3에" in main and "중요도" not in text and "등에 해당" not in text
     first = text[text.index("[먼저 볼 것"):text.index("[강점]")]
     assert "번 크레딧" in first and "시야" not in first and "분당 딜" not in first
-    ref = text[text.index("[참고 지표]"):text.index("[먼저 볼 것")]
+    ref = text[text.index("[참고 지표"):text.index("[먼저 볼 것")]
     assert "분당 시야 점수" in ref and "분당 딜" in ref
-    assert "[탈락 시점]" in text and "[사망 기록]" in text and "기본 공격 20" in text and "[RP 변화]" in text
+    assert "[탈락 시점]" in text and "[사망 기록]" in text and "나를 처치한 실험체" in text and "[RP 변화]" in text
     assert "오른 판" in text and "내린 판" in text and "입장료" not in text
-    assert "팀 킬 1번의 RP 가치" in text and "판수가 적어 부정확하다" in text
+    assert "팀 킬 1번의 RP 가치" in text and "판수는 판정에 이미 반영" in text
+    assert "[최근 흐름]" in text and "킬 관여율" in text and "[실험체별 성적]" in text
+    assert "- 테스트맨 20판: 평균" in text and "→ " in text[text.index("[실험체별 성적]"):]
+    assert "[주 실험체 빌드: 테스트맨]" in text and "첫 무기" in text and "가장 많이 씀 시험 투척기" in text
+    assert "→ 제안: 지금 선택이 같은 점수대 정석" in text
+    assert "단정" not in text and "흔들리는 폭 안" not in text
     # 기준과 같은 수준으로 번 사람은 크레딧이 보완으로 나오지 않음
     ok = mine(random.Random(11), 20, 0.0)
     text2 = diagnosis.diagnose(meta_db, PlayerReport("닉", season, ok, summarize(ok), summarize(ok), "랭크", 20))

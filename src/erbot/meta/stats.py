@@ -75,20 +75,20 @@ def verdict(wins: int, n: int, base: float = BASE_WIN) -> str:
     lo, hi = wilson(wins, n)
     b = pct(base).replace(".0%", "%")
     if lo > base:
-        return f"승률이 기준값({b})보다 뚜렷이 높음(범위 {pct(lo)}~{pct(hi)})"
+        return f"승률이 기준값({b})보다 높음"
     if hi < base:
-        return f"승률이 기준값({b})보다 뚜렷이 낮음(범위 {pct(lo)}~{pct(hi)})"
-    return f"승률 범위({pct(lo)}~{pct(hi)})가 기준값 {b}를 포함해 평균과 뚜렷이 다르다고 보기 어려움"
+        return f"승률이 기준값({b})보다 낮음"
+    return f"승률이 기준값({b}) 수준"
 
 
 def verdict_short(wins: int, n: int, base: float = BASE_WIN) -> str:
     """순위 줄마다 붙이는 짧은 판정. 모델이 범위를 직접 해석하다 틀리지 않게 도구가 정해 줍니다."""
     lo, hi = wilson(wins, n)
     if lo > base:
-        return "기준보다 뚜렷이 높음"
+        return "기준보다 높음"
     if hi < base:
-        return "기준보다 뚜렷이 낮음"
-    return "기준과 차이 불확실(범위가 기준값 포함)"
+        return "기준보다 낮음"
+    return "기준 수준"
 
 
 def shrunk(value_sum: float, n: int, prior: float, k: int = 100) -> float:
@@ -143,8 +143,7 @@ class Totals:
         if not self.games:
             return "기록 없음"
         rp = f" · 평균 RP {self.rp_gain_sum / self.rp_gain_n:+.1f}" if self.rp_gain_n else ""
-        lo, hi = wilson(self.wins, self.games)
-        return (f"{self.games:,}판 · 승률 {pct(self.win)}(범위 {pct(lo)}~{pct(hi)}) · TOP3 {pct(self.top3_rate)}"
+        return (f"{self.games:,}판 · 승률 {pct(self.win)} · TOP3 {pct(self.top3_rate)}"
                 f" · 평균 {self.avg_rank:.2f}등"
                 f" · 평균 TK {self.tk_sum / self.games:.1f} · 평균 딜 {self.damage_sum / self.games:,.0f}{rp}")
 
@@ -441,10 +440,7 @@ class MetaStats:
         if len(by_weapon) > 1 or total.games < MIN_GAMES:
             out.append("- 무기군별:")
             for w, t in sorted(by_weapon.items(), key=lambda kv: -kv[1].games):
-                note = " (표본 적음)" if t.games < MIN_GAMES else ""
-                out.append(f"  {MASTERY_KO.get(w, w)}: {t.line()}{note}")
-        if total.games < MIN_GAMES:
-            out.append(f"- 표본이 {total.games}판뿐이라 수치가 크게 흔들릴 수 있습니다.")
+                out.append(f"  {MASTERY_KO.get(w, w)}: {t.line()}")
         # 직전 패치와 비교 (한 패치를 볼 때만)
         all_patches = self.patches()
         if len(scope.patches) == 1 and (i := all_patches.index(scope.patches[0])) > 0:
@@ -532,17 +528,11 @@ class MetaStats:
                 out.append(f"[{SLOTS[s]}]")
             if not rows:
                 out.append("  기록 없음")
-            prev_range: tuple[float, float] | None = None
             for r in rows:
-                note = " (표본 적음)" if r["games"] < MIN_GAMES else ""
                 late = " [후반 재료 장비]" if kind not in ("trait", "sub") and r["code"] in self.late_items else ""
-                lo, hi = wilson(r["wins"], r["games"])
-                if prev_range and lo <= prev_range[1] and hi >= prev_range[0]:
-                    note += " (바로 위 선택과 승률 범위가 겹쳐 차이를 단정하기 어려움)"
-                prev_range = (lo, hi)
                 out.append(f"  - {self._code_name(kind, r['code'])}{late}: 채택 {pct(r['games'] / char_games)}"
-                           f" ({r['games']:,}판) · 승률 {pct(r['wins'] / r['games'])}(범위 {pct(lo)}~{pct(hi)})"
-                           f" · TOP3 {pct(r['top3'] / r['games'])} · 평균 {r['rank_sum'] / r['games']:.2f}등{note}")
+                           f" ({r['games']:,}판) · 승률 {pct(r['wins'] / r['games'])}"
+                           f" · TOP3 {pct(r['top3'] / r['games'])} · 평균 {r['rank_sum'] / r['games']:.2f}등")
                 if kind == "final":
                     fair = self._survival_adjusted(scope, code, wcode, s, r["code"])
                     if fair:
