@@ -1,6 +1,7 @@
 """여러 프로세스가 함께 지키는 요청 간격 제한.
 
-ER Open API 개인 키는 초당 1회(burst 2)입니다. 봇 본체와 MCP 서버가 서로 다른 프로세스라서
+ER Open API 개인 키는 초당 10회(순간 10회, 2026-11-26부터)입니다. 여유를 두고 0.2초 간격(초당 5회)으로 보냅니다.
+봇 본체와 MCP 서버가 서로 다른 프로세스라서
 메모리 안의 제한기로는 부족합니다. 파일 잠금(flock)으로 마지막 호출 시각을 공유합니다.
 """
 
@@ -11,7 +12,7 @@ from pathlib import Path
 
 
 class FileRateLimiter:
-    def __init__(self, path: Path, min_interval: float = 1.1) -> None:
+    def __init__(self, path: Path, min_interval: float = 0.2) -> None:
         self.path = path
         self.min_interval = min_interval
         self.path.parent.mkdir(parents=True, exist_ok=True)

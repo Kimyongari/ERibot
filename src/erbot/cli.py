@@ -6,6 +6,8 @@
   erbot history 미르카               변경 이력 바로 보기 (LLM 없음)
   erbot graph                        지식그래프·임베딩 다시 만들기 (PostgreSQL+AGE+pgvector)
   erbot eval [--answers]             GraphRAG 평가 (검색 방식 비교, 답변 비교)
+  erbot eval-routing [--stage-only]  닉네임·게임 이름 판별과 도구 고르기 평가 (eval/routing.json)
+  erbot eval-base                    게임 기본 지식 평가 (eval/base_knowledge.json)
   erbot collect [--games N]          메타 통계용 랭크 경기 수집 (하루 한도 안에서)
   erbot meta-status                  메타 수집 현황
   erbot meta-rebuild                 남아 있는 경기로 통계 요약표 다시 만들기(RP 구간 단위를 바꾼 뒤 등)
@@ -77,6 +79,26 @@ async def _eval(args: argparse.Namespace) -> None:
     from erbot.evaluation.runner import run_evaluation
 
     await run_evaluation(answers=args.answers, out=args.out)
+
+
+async def _eval_routing(args: argparse.Namespace) -> None:
+    from erbot.evaluation import routing_eval
+
+    await routing_eval.main(args.stage_only, args.out, args.only)
+
+
+async def _eval_base(args: argparse.Namespace) -> None:
+    from erbot.evaluation.base_eval import run_base_eval
+
+    async with open_app() as app:
+        result = await run_base_eval(app.agent, args.out)
+    s = result["summary"]
+    print(f"통과 {s['passed']}/{s['total']} · 평균 {s['avg_seconds']}초 · 입력 {s['avg_prompt_tokens']:,}토큰 ·"
+          f" 도구 {s['avg_tool_calls']}번")
+    for row in result["rows"]:
+        if row["problems"]:
+            print(f"틀림 {row['id']} {row['question']} -> {'; '.join(row['problems'])}")
+    print(f"자세한 결과: {args.out}")
 
 
 async def _collect(args: argparse.Namespace) -> None:
@@ -237,6 +259,16 @@ def main() -> None:
     p.add_argument("--answers", action="store_true", help="LLM 답변까지 비교(토큰 비용 발생)")
     p.add_argument("--out", default="docs/EVAL_RESULTS.md", help="결과를 쓸 파일")
     p.set_defaults(func=_eval)
+
+    p = sub.add_parser("eval-routing", help="닉네임·게임 이름 판별과 도구 고르기 평가(eval/routing.json)")
+    p.add_argument("--stage-only", action="store_true", help="이름 확인 단계만(에이전트와 실제 전적 조회 없이)")
+    p.add_argument("--out", default="eval/results/routing.json", help="문항별 결과를 쓸 파일")
+    p.add_argument("--only", nargs="*", help="이 id의 문항만")
+    p.set_defaults(func=_eval_routing)
+
+    p = sub.add_parser("eval-base", help="게임 기본 지식 평가(eval/base_knowledge.json)")
+    p.add_argument("--out", default="eval/results/base_knowledge.json", help="문항별 결과를 쓸 파일")
+    p.set_defaults(func=_eval_base)
 
     p = sub.add_parser("collect", help="메타 통계용 경기 수집(하루 한도 안에서)")
     p.add_argument("--games", type=int, default=3000, help="이번에 모을 최대 경기 수")

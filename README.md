@@ -23,6 +23,8 @@
 | **파급 효과** (GraphRAG) | 아이템·재료·고유 효과·무기 스킬 변경이 무기군을 거쳐 어떤 실험체에 간접 영향을 주는지 (Cypher 멀티홉) |
 | **의미 검색** (GraphRAG) | "교전 능력 보완하려고 상향된 실험체"처럼 이름 없이 서술한 질문. 벡터+키워드 하이브리드(RRF) 뒤 그래프로 같은 패치의 연결 변경과 이전·이후 변경을 붙임 |
 | **전체 통계** (메타) | "이번 시즌 루치아 어때?", "루치아 첫템 뭐 가?", "투척 중에 뭐가 좋아?" 에리봇이 랭크 스쿼드 경기를 표본으로 모아(하루 최대 3,000경기, 닉네임은 저장 안 함) 실험체 승률·픽률·평균 순위, 첫템·최종 장비·증강 채택률, 실험체 순위를 집계. 답에 표본 크기와 기간을 붙임 |
+| **플레이 분석** | "OOO 분석해줘" 최근 랭크 40판을 공식 점수 규칙(생존 점수 + 처치 점수 − 입장료)으로 나눠 같은 점수대 평균과 비교. RP가 벌리는 곳과 새는 곳, 플레이스타일, RP와 관련이 큰 요인별 내 위치, 올리는 방법, 실험체 궁합, 빌드, 죽는 패턴 ([docs/PLAY_DIAGNOSIS.md](docs/PLAY_DIAGNOSIS.md)) |
+| **이름 확인** | 닉네임은 아무 말이나 될 수 있어서(흔한 낱말, 문장, 실험체 이름), 답하기 전에 질문이 무엇을 청하는지(전적처럼 사람에게만 있는 것인지, 승률처럼 실험체에도 있는 것인지)를 읽고 그 대상을 게임 사전과 맞춰 닉네임 후보를 정한 뒤, 전적 서버에 실제로 있는지 확인해 에이전트에 알려 줌 ([docs/NAME_ROUTING.md](docs/NAME_ROUTING.md)) |
 | 대화 | 멘션이나 DM으로 자유롭게 질문. "그럼 Q는?"처럼 이어지는 질문도 이해 |
 
 ## 사용법 (디스코드)
@@ -41,6 +43,9 @@ src/erbot/
 ├── cli.py                 erbot sync / ask / history / graph / eval / stats / bot
 ├── common/                공통: PostgreSQL 연결과 테이블(db.py), ER Open API 클라이언트, 프로세스 간 요청 간격 제한
 ├── gamedata/              ER API 데이터 테이블 + 한국어 이름 사전 (실험체·아이템·특성·스킬)
+│   ├── entities.py          게임 낱말 사전: 질문 속 말이 실험체·장비·특성·용어 중 무엇인지
+│   ├── glossary.py          게임 용어와 줄임말(모드, 시스템, 능력치, 은어, 티어) 자료
+│   └── rank_rules.py        시즌 랭크 점수표(생존·처치 점수, 입장료). 분석과 프롬프트가 같이 씀
 ├── patchnotes/            패치노트 기능
 │   ├── crawler.py           공식 사이트 목록 JSON + 본문 HTML 수집
 │   ├── parser.py            HTML → 카테고리/제목/목록 구조
@@ -52,7 +57,9 @@ src/erbot/
 │   └── server.py            MCP 서버 (도구 9개)
 ├── records/               전적 기능
 │   ├── service.py, views.py
-│   └── server.py            MCP 서버 (도구 2개)
+│   ├── diagnosis.py         플레이 분석 리포트(RP 구조, 플레이스타일, 요인별 위치, 조언)
+│   ├── insights.py          실험체 궁합, 빌드 비교, 최근 흐름
+│   └── server.py            MCP 서버
 ├── graph/                 GraphRAG 기능
 │   ├── ontology.py          관계형 테이블 → 노드·간선·검색 문서 (실험체-스킬-무기군-아이템-재료-고유 효과-특성-패치)
 │   ├── store.py             PostgreSQL 연결: Apache AGE(Cypher) + pgvector
@@ -65,11 +72,16 @@ src/erbot/
 │   ├── collector.py         랭크 경기 수집기 (하루 한도, API 한도에 걸리면 쉬었다 이어 감, 닉네임 미저장)
 │   ├── rollup.py            경기 -> 요약표, 오래된 패치 경기 정리(요약표는 남김)
 │   ├── stats.py             실험체 성적, 빌드, 순위 조회
+│   ├── factors.py           플레이 요인(시점별 팀 킬·크레딧 등)이 RP·등수와 얼마나 같이 움직이는지
 │   ├── service.py           수집 -> 요약 -> 정리 한 번
 │   └── server.py            MCP 서버 (도구 3개)
-├── evaluation/runner.py   정답 세트(eval/golden.json)로 검색 방식·답변 비교
+├── evaluation/            평가
+│   ├── runner.py, rag_vs_graph.py  정답 세트로 검색 방식·답변 비교
+│   ├── routing_eval.py      닉네임·게임 이름 판별과 도구 고르기 (eval/routing.json, routing_holdout.json)
+│   └── base_eval.py         게임 기본 지식 (eval/base_knowledge.json)
 ├── agent/                 에이전트
 │   ├── mcp_hub.py           MCP 서버들을 stdio로 띄우고 도구를 '서버__도구'로 모음
+│   ├── names.py             이름 확인: 사전 대조 → 메시지 읽기(작은 LLM 호출 1번)와 판정표 → 전적 서버 확인
 │   ├── agent.py             LLM 도구 호출 루프
 │   ├── llm.py, prompts.py   Claude API 클라이언트, 시스템 프롬프트
 └── discord_bot/           디스코드: 멘션 대화, 슬래시 명령, 대화 기억, 메시지 모양
@@ -78,10 +90,14 @@ src/erbot/
 질문 하나의 흐름:
 
 ```
-디스코드 메시지 → Agent → Claude(Claude API)가 도구 선택
-                       → McpHub → patchnotes / records / graph MCP 서버 (stdio 하위 프로세스)
+디스코드 메시지 → 이름 확인(게임 사전 대조, 메시지 읽기와 판정, 전적 서버 확인) → 확인한 사실을 질문 뒤에 붙임
+              → Agent → Claude(Claude API)가 도구 선택
+                       → McpHub → patchnotes / records / graph / meta MCP 서버 (stdio 하위 프로세스)
                        → 결과를 LLM에 돌려줌 → ... → 최종 답변 (+ 📌 기준 버전)
 ```
+
+플레이 분석 리포트처럼 도구가 완성된 글을 내는 경우에는 모델이 다시 쓰지 않고 그 글을 그대로 답으로 보냅니다
+(숫자가 바뀌거나 빠지지 않고, 모델 호출이 한 번 줄어듭니다).
 
 ### 저장소
 
@@ -176,7 +192,7 @@ PostgreSQL이 꼭 있어야 합니다. 패치노트·게임 데이터와 지식�
 ## 데이터와 약관
 
 - 패치노트: playeternalreturn.com 공식 패치노트. 요청 사이 1초 간격으로 수집
-- 전적·이름 사전: [Eternal Return Open API](https://developer.eternalreturn.io). 개인 키 한도(초당 1회, burst 2)를 봇과 MCP 서버가 파일 잠금으로 나눠 씁니다.
+- 전적·이름 사전: [Eternal Return Open API](https://developer.eternalreturn.io). 개인 키 한도(초당 10회, 2026-11-26 상향)를 0.2초 간격으로 봇과 MCP 서버가 파일 잠금으로 나눠 씁니다.
 - API 이용약관에 따라 요청한 닉네임 한 명의 결과만 보여 주고 다른 참가자 닉네임은 다루지 않습니다. `/전적`은 기본이 나만 보기입니다. 영리 목적 사용은 사전 승인이 필요합니다.
 - 자세한 분석: [docs/ER_API.md](docs/ER_API.md), 서버 배포 분석: [docs/ANALYSIS.md](docs/ANALYSIS.md)
 - 전적 분석(플레이 진단) 설계와 근거: [docs/PLAY_DIAGNOSIS.md](docs/PLAY_DIAGNOSIS.md)
@@ -227,6 +243,26 @@ docker compose exec bot erbot stats
 - 키워드 검색은 한국어 형태소 분석 BM25(kagome + mecab-ko-dic, 게임 용어 사용자 사전). 의미 검색 시험 49문항 MRR 0.28 → 0.51(LIKE 대비), 지연 206ms → 71ms.
 - 이전 평가(시점 10, 파급 6, 의미 14문항, 설계 문항): [docs/EVAL_RESULTS.md](docs/EVAL_RESULTS.md)
 
+### v0.7.0: 이름 판별, 기본 지식, 컨텍스트 (2026-12-16)
+
+운영 자료와 실제 전적 서버로 이전 버전(v0.6.3)과 같은 문항을 돌려 비교했습니다.
+
+| 평가 | 이전(v0.6.3) | 지금(v0.7.0) |
+|---|---|---|
+| 닉네임 질문과 게임 질문 가르기 145문항 (맞는 도구, 맞는 닉네임) | 132 | **143** |
+| 같은 문항의 도구 호출 / 입력 토큰 / 출력 토큰 (문항 평균) | 1.50번 / 37,143 / 949 | 1.00번 / 28,187 / 547 |
+| 게임 기본 지식 30문항 (모드, 점수 규칙, 티어, 용어) | 12 | **30** |
+| 같은 문항의 입력 토큰 / 걸린 시간 (문항 평균) | 34,959 / 5.0초 | 18,742 / 3.4초 |
+| 패치노트 골든 세트 35문항 (Opus 채점) / 환각이 있는 답 | 88.6% / 2개 | 90.0% / 0개 |
+| 요청마다 보내는 고정 컨텍스트 (시스템 + 도구 28개) | 16,610토큰 | 15,961토큰 |
+
+- 이름 판별은 모델이 "무엇을 청하는지와 그 대상"만 읽고, 대상이 닉네임인지는 코드가 게임 사전과 표로 정합니다.
+  지시문을 고칠 때 보지 않은 새 낱말 55문항에서는 53개를 맞혔습니다. 설계와 한계: [docs/NAME_ROUTING.md](docs/NAME_ROUTING.md)
+- 기본 지식은 공식 점수 규칙(생존 점수 + 처치 점수 − 입장료)과 용어 사전을 코드 자료로 두고 시스템 프롬프트에 넣었습니다.
+- 플레이 분석 리포트는 도구가 만든 글을 그대로 내보내 모델이 다시 쓰지 않습니다(출력 약 2,900~4,300토큰 → 60~120토큰).
+- 골든 세트 46문항 가운데 "이번 패치"를 13.2로 적어 둔 11문항은 지금 패치가 13.3이라 빼고 셌습니다.
+  점수 차이(88.6% → 90.0%)는 한 문항의 부분 점수라 같다고 봅니다.
+
 ## 개발
 
 ```bash
@@ -238,6 +274,8 @@ uv run erbot graph               # 지식그래프·임베딩 다시 만들기
 uv run erbot eval                # 검색 평가 (LLM 없음)
 uv run erbot eval --answers      # 답변까지 비교 (LLM 비용 약 수백 원)
 uv run erbot eval-rag            # 일반 RAG vs GraphRAG 평가 (docs/GRAPHRAG_EVAL.md)
+uv run erbot eval-routing        # 닉네임·게임 이름 판별과 도구 고르기 평가 (--stage-only: 이름 확인 단계만)
+uv run erbot eval-base           # 게임 기본 지식 평가
 uv run erbot collect --games 100 # 메타 통계용 경기 수집 (하루 한도 안에서)
 uv run erbot meta-status         # 메타 수집 현황(경기 수, 용량, 최근 실행, API 한도로 쉰 횟수)
 ```

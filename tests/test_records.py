@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from erbot.common.er_api import ErApiNotFound
 from erbot.records import card, views
 from erbot.records.service import MatchRecord, PlayerReport, PlayerSummary, summarize
 
@@ -221,3 +222,32 @@ def test_mode_report_reads_up_to_100_and_stops_at_last_season(conn):
     api, service = _paged_service(conn, [(3, 30)] * 23 + [(3, 29)] * 200)
     report = asyncio.run(service.mode_report("닉", "랭크", 100, max_pages=20))
     assert len(report.matches) == 23 and report.complete and api.calls == 3
+
+
+class _EmptyAccountApi:
+    """계정은 있는데 경기 기록이 없는 닉네임: 닉네임 조회는 되고 전적·경기 목록은 '없음'(404)으로 답함."""
+
+    async def user_id(self, nickname):
+        return "uid"
+
+    async def data_table(self, name):
+        return [{"seasonID": 43, "isCurrent": 1, "seasonStart": "2026-10-22 00:00:00"}]
+
+    async def user_stats(self, uid, season_id, matching_mode=3):
+        raise ErApiNotFound("Not Found")
+
+    async def user_games(self, uid, cursor=None):
+        raise ErApiNotFound("Not Found")
+
+
+def test_account_without_games_is_an_empty_record_not_an_api_outage(conn):
+    import asyncio
+
+    from erbot.records.service import RecordsService
+
+    service = RecordsService(_EmptyAccountApi(), conn)
+    report = asyncio.run(service.mode_report("빈계정", "랭크", 40))
+    assert report.matches == [] and report.complete and report.season.ranked_games == 0
+    assert asyncio.run(service.recent_matches("빈계정")) == []
+    text = views.render_mode_report(report, 20)
+    assert "빈계정" in text and "응답하지" not in text

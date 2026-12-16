@@ -316,7 +316,9 @@ async def run_answers(items: list[tuple[str, dict]], systems: list[str], concurr
         evidence = Evidence(app.conn)
         latest = json.loads(LOG_SET.read_text())["latest_patch"]
         agents = {s: Agent(app.agent.llm, app.agent.model, app.agent.hub, app.agent.latest_patch,
-                           allowed_tools=SYSTEMS[s][1], effort=app.agent.effort) for s in systems}
+                           allowed_tools=SYSTEMS[s][1], effort=app.agent.effort,
+                           question_hint=app.agent.question_hint, game_facts=app.agent.game_facts)
+                  for s in systems}
         sem = asyncio.Semaphore(concurrency)
 
         async def one(category: str, item: dict, system: str) -> None:

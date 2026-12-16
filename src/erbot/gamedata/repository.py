@@ -30,6 +30,13 @@ class GameData:
         names = self._names("Character/Name/")
         return {c: n for c, n in names.items() if not codes or c in codes}
 
+    def roster_sentence(self) -> str | None:
+        """시스템 프롬프트에 넣는 한 문장: 실험체 수와 가장 최근에 나온 실험체(실험체 코드는 출시 순서)."""
+        names = self.character_names
+        if not names:
+            return None
+        return f"모두 {len(names)}명이고 가장 최근에 나온 실험체는 {names[max(names)]}입니다."
+
     @cached_property
     def item_names(self) -> dict[int, str]:
         codes = {r["code"] for r in self.conn.execute("SELECT code FROM gd_item")}

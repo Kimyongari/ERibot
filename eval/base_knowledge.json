@@ -1,0 +1,304 @@
+{
+ "_설명": "게임 기본 지식 평가(2026-12-15). 봇이 게임 규칙을 묻는 말에 맞게 답하는지 봅니다. 정답은 공식 지원 문서, 13.x 패치노트, 13.3.0 게임 데이터에서 확인한 사실입니다(시즌 13 기준이라 시즌이 바뀌면 고쳐야 함). must: 답에 모두 들어 있어야 하는 정규식. must_not: 들어 있으면 틀림. no_player_lookup: 전적 도구를 불렀으면 틀림(게임 낱말을 닉네임으로 읽은 것).",
+ "items": [
+  {
+   "id": "b1",
+   "question": "지금 몇 시즌이야? 최신 패치는?",
+   "must": [
+    "시즌 ?13|13 ?시즌",
+    "13\\.3"
+   ],
+   "must_not": [],
+   "no_player_lookup": false
+  },
+  {
+   "id": "b2",
+   "question": "랭크는 몇 명이서 해?",
+   "must": [
+    "3인|3명|세 명",
+    "8팀|24명"
+   ],
+   "must_not": [],
+   "no_player_lookup": false
+  },
+  {
+   "id": "b3",
+   "question": "솔로 랭크, 듀오 랭크 있어?",
+   "must": [
+    "없",
+    "3인|3명"
+   ],
+   "must_not": [],
+   "no_player_lookup": false
+  },
+  {
+   "id": "b4",
+   "question": "론울프 지금 할 수 있어?",
+   "must": [],
+   "must_not": [
+    "닉네임"
+   ],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b5",
+   "question": "코발트 프로토콜이 뭐야?",
+   "must": [
+    "4 ?대 ?4|4인|4명|4 ?vs ?4|4:4"
+   ],
+   "must_not": [],
+   "no_player_lookup": false
+  },
+  {
+   "id": "b6",
+   "question": "유니온 대전은 언제 해?",
+   "must": [
+    "22"
+   ],
+   "must_not": [
+    "닉네임"
+   ],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b7",
+   "question": "입장료 얼마야?",
+   "must": [
+    "58",
+    "45|53|36|28"
+   ],
+   "must_not": [],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b8",
+   "question": "1등 하면 몇 점 올라?",
+   "must": [
+    "40"
+   ],
+   "must_not": [],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b9",
+   "question": "킬 하나에 몇 점이야?",
+   "must": [
+    "10",
+    "4"
+   ],
+   "must_not": [],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b10",
+   "question": "어시스트도 점수 줘?",
+   "must": [
+    "팀"
+   ],
+   "must_not": [],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b11",
+   "question": "티어 순서 알려줘",
+   "must": [
+    "아이언",
+    "메테오라이트",
+    "데미갓",
+    "이터니티"
+   ],
+   "must_not": [],
+   "no_player_lookup": false
+  },
+  {
+   "id": "b12",
+   "question": "미스릴은 몇 점부터야?",
+   "must": [
+    "7,?600"
+   ],
+   "must_not": [],
+   "no_player_lookup": false
+  },
+  {
+   "id": "b13",
+   "question": "데미갓, 이터니티는 몇 점이야?",
+   "must": [
+    "순위|위 ?안|위 ?이내|1,?000위|300위"
+   ],
+   "must_not": [],
+   "no_player_lookup": false
+  },
+  {
+   "id": "b14",
+   "question": "강등 보호 있어?",
+   "must": [
+    "없"
+   ],
+   "must_not": [],
+   "no_player_lookup": false
+  },
+  {
+   "id": "b15",
+   "question": "랭크 안 하면 점수 깎여?",
+   "must": [
+    "메테오라이트",
+    "휴면|깎"
+   ],
+   "must_not": [],
+   "no_player_lookup": false
+  },
+  {
+   "id": "b16",
+   "question": "MMR이랑 RP가 뭐가 달라?",
+   "must": [
+    "RP",
+    "매칭|비공개|일반"
+   ],
+   "must_not": [],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b17",
+   "question": "갬빗이 뭐야?",
+   "must": [
+    "불릿|배율|걸"
+   ],
+   "must_not": [
+    "닉네임"
+   ],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b18",
+   "question": "임안이 뭐야?",
+   "must": [
+    "임시 안전 ?지대"
+   ],
+   "must_not": [
+    "닉네임"
+   ],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b19",
+   "question": "막금구가 뭐야?",
+   "must": [
+    "마지막 금지 ?구역|최종 안전 ?지대"
+   ],
+   "must_not": [
+    "닉네임"
+   ],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b20",
+   "question": "금지 구역 들어가면 바로 죽어?",
+   "must": [
+    "타이머|카운트|시간|초"
+   ],
+   "must_not": [],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b21",
+   "question": "한 판 몇 분 걸려?",
+   "must": [
+    "17|26"
+   ],
+   "must_not": [],
+   "no_player_lookup": false
+  },
+  {
+   "id": "b22",
+   "question": "죽으면 부활 돼?",
+   "must": [
+    "자동",
+    "크레딧|키오스크"
+   ],
+   "must_not": [
+    "부활 코인"
+   ],
+   "no_player_lookup": false
+  },
+  {
+   "id": "b23",
+   "question": "부활 비용 얼마야?",
+   "must": [
+    "200"
+   ],
+   "must_not": [],
+   "no_player_lookup": false
+  },
+  {
+   "id": "b24",
+   "question": "루트가 뭐야?",
+   "must": [
+    "재료|지역|동선|장비"
+   ],
+   "must_not": [
+    "닉네임"
+   ],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b25",
+   "question": "스증이 뭐야?",
+   "must": [
+    "스킬 증폭"
+   ],
+   "must_not": [
+    "닉네임"
+   ],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b26",
+   "question": "쿨감 최대 몇 %야?",
+   "must": [
+    "없"
+   ],
+   "must_not": [],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b27",
+   "question": "초월 아이템(혈템)은 어떻게 만들어?",
+   "must": [
+    "혈액 샘플"
+   ],
+   "must_not": [],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b28",
+   "question": "알파, 오메가, 위클라인 언제 나와?",
+   "must": [
+    "2일차",
+    "3일차"
+   ],
+   "must_not": [
+    "출시|신규 실험체"
+   ],
+   "no_player_lookup": true
+  },
+  {
+   "id": "b29",
+   "question": "실험체 몇 명이야? 최신 실험체는?",
+   "must": [
+    "92",
+    "메이사"
+   ],
+   "must_not": [],
+   "no_player_lookup": false
+  },
+  {
+   "id": "b30",
+   "question": "TK가 뭐야?",
+   "must": [
+    "팀 ?킬"
+   ],
+   "must_not": [],
+   "no_player_lookup": true
+  }
+ ]
+}

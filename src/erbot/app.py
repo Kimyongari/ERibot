@@ -13,11 +13,12 @@ from dataclasses import dataclass
 from erbot.agent.agent import Agent
 from erbot.agent.llm import make_client
 from erbot.agent.mcp_hub import McpHub
+from erbot.agent.names import NameResolver
 from erbot.common.db import Database, DatabaseUnavailable, connect
 from erbot.common.er_api import ErApiClient
 from erbot.common.ratelimit import FileRateLimiter
 from erbot.config import Settings, get_settings, require
-from erbot.gamedata.entities import entity_hint
+from erbot.gamedata.repository import GameData
 from erbot.gamedata.sync import sync_gamedata
 from erbot.graph.embeddings import Embedder
 from erbot.graph.loader import build_graph, needs_rebuild
@@ -114,7 +115,9 @@ async def open_app(*, with_agent: bool = True) -> AsyncIterator[App]:
             llm = make_client(require(settings.claude_api_key, "CLAUDE_API_KEY"))
             hub = await stack.enter_async_context(McpHub())
             agent = Agent(llm, settings.claude_model, hub, latest_patch=lambda: latest_patch_label(conn),
-                          effort=settings.claude_effort, question_hint=lambda q: entity_hint(conn, q))
+                          effort=settings.claude_effort,
+                          question_hint=NameResolver(conn, llm, settings.claude_model, api).hint,
+                          game_facts=lambda: GameData(conn).roster_sentence())
         try:
             yield App(settings, conn, api, records, agent)
         finally:

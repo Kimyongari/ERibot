@@ -21,6 +21,27 @@ DEFAULT_SERVERS = {
 }
 
 
+def compact_schema(node, *, names: bool = False):
+    """도구 인자 스키마에서 모델에게 뜻이 없는 부분을 뺍니다(요청마다 다시 보내는 글이라 줄일수록 가볍습니다).
+    자동으로 붙는 title, '문자열 또는 null'의 null 쪽, 기본값 null을 빼고, 인자 이름·타입·고를 수 있는 값·기본값은
+    그대로 둡니다.
+    names=True는 properties 바로 아래(키가 인자 이름)라는 뜻이라 키를 거르지 않습니다."""
+    if isinstance(node, list):
+        return [compact_schema(x) for x in node]
+    if not isinstance(node, dict):
+        return node
+    out = {k: compact_schema(v, names=k == "properties") for k, v in node.items() if names or k != "title"}
+    options = out.get("anyOf")
+    if not names and isinstance(options, list):
+        rest = [o for o in options if o != {"type": "null"}]
+        if len(rest) == 1 and len(options) == 2:
+            del out["anyOf"]
+            out = {**rest[0], **out}
+            if "default" in out and out["default"] is None:
+                del out["default"]
+    return out
+
+
 @dataclass
 class _Tool:
     server: str
@@ -45,7 +66,8 @@ class McpHub:
             self._sessions[server] = session
             for tool in (await session.list_tools()).tools:
                 qualified = f"{server}{SEPARATOR}{tool.name}"
-                self._tools[qualified] = _Tool(server, tool.name, tool.description or "", tool.input_schema)
+                self._tools[qualified] = _Tool(server, tool.name, tool.description or "",
+                                               compact_schema(tool.input_schema))
             log.info("MCP 서버 연결: %s", server)
         return self
 

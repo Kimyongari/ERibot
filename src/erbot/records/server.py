@@ -1,7 +1,7 @@
 """전적 MCP 서버.
 
 단독 실행: python -m erbot.records.server   (stdio)
-ER Open API 개인 키 한도(초당 1회)를 다른 프로세스와 파일 잠금으로 나눠 씁니다.
+ER Open API 개인 키 한도(초당 10회)를 다른 프로세스와 파일 잠금으로 나눠 씁니다.
 """
 
 import logging
@@ -15,7 +15,7 @@ from erbot.common.er_api import ErApiClient, ErApiError
 from erbot.common.ratelimit import FileRateLimiter
 from erbot.config import get_settings, require
 from erbot.records import views
-from erbot.records.service import API_DOWN, PlayerNotFound, RecordsService
+from erbot.records.service import API_DOWN, PlayerNotFound, RecordsService, not_found_text
 
 log = logging.getLogger(__name__)
 mcp = MCPServer(
@@ -39,7 +39,7 @@ async def get_player_summary(nickname: str) -> str:
     try:
         return views.render_summary(await _service().summary(nickname))
     except PlayerNotFound:
-        return f"'{nickname}' 닉네임을 찾지 못했습니다. 게임 안 표기와 똑같은지 확인해 달라고 안내하세요."
+        return not_found_text(_service().conn, nickname)
     except ErApiError as exc:
         log.warning("ER API 응답 없음: %s", exc)
         return API_DOWN
@@ -51,13 +51,14 @@ async def get_recent_matches(nickname: str, count: int = 20) -> str:
     try:
         return views.render_report(await _service().report(nickname, count))
     except PlayerNotFound:
-        return f"'{nickname}' 닉네임을 찾지 못했습니다. 게임 안 표기와 똑같은지 확인해 달라고 안내하세요."
+        return not_found_text(_service().conn, nickname)
     except ErApiError as exc:
         log.warning("ER API 응답 없음: %s", exc)
         return API_DOWN
 
 
 Mode = Literal["랭크", "일반", "코발트"]
+View = Literal["리포트", "자료"]
 DIAGNOSIS_GAMES = 40
 
 
@@ -74,7 +75,7 @@ async def _mode_matches(nickname: str, mode: str, count: int) -> str:
         count = max(1, min(count, 20))
         return views.render_mode_report(await _service().mode_report(nickname, mode, count), count)
     except PlayerNotFound:
-        return f"'{nickname}' 닉네임을 찾지 못했습니다. 게임 안 표기와 똑같은지 확인해 달라고 안내하세요."
+        return not_found_text(_service().conn, nickname)
     except ErApiError as exc:
         log.warning("ER API 응답 없음: %s", exc)
         return API_DOWN
@@ -100,11 +101,15 @@ async def get_cobalt_matches(nickname: str, count: int = 20) -> str:
 
 
 @mcp.tool()
-async def analyze_player_style(nickname: str, mode: Mode = "랭크") -> str:
-    """닉네임의 이번 시즌 최근 경기(최대 40판) 플레이 진단: 최근 흐름, 실험체별 성적과 궁합, 주 실험체 빌드를
-    같은 점수대 정석·성적 1위와 비교, 킬 관여율, 등수 영향이 큰 요인별 내 위치(강점·먼저 고칠 것), 탈락 시점,
-    죽는 패턴, RP 구조. 'OO 분석해줘', 'OO 객관적 평가', 'OO 뭐가 부족해?'. mode는 일반·코발트를 요청할 때만
-    (코발트는 승률 기준 성향 분석)."""
+async def analyze_player_style(nickname: str, mode: Mode = "랭크", view: View = "리포트") -> str:
+    """닉네임의 이번 시즌 최근 경기(최대 40판) 플레이 분석. 'OO 분석해줘', 'OO 평가해줘', 'OO 피드백',
+    'OO 플레이스타일'.
+    내용: RP가 벌리고 새는 곳(생존 점수 + 처치 점수 - 입장료를 같은 점수대 평균과 비교), 플레이스타일, RP와 관련 큰
+    요인별 내 위치, RP 올리는 방법, 실험체 궁합, 주 실험체 빌드, 죽는 패턴.
+    view: '리포트'(기본)는 완성된 분석 글이라 그대로 전달됩니다. '자료'는 한 부분만 물을 때(약점만, 빌드만, 왜 점수가
+    안 오르는지)나 두 사람을 견줄 때 고르고, 필요한 줄만 골라 답합니다.
+    mode는 일반·코발트를 요청할 때만(코발트는 승률 기준 성향 분석)."""
+    from erbot.common import DIRECT_PREFIX
     from erbot.records.diagnosis import diagnose
     from erbot.records.style import analyze_style
 
@@ -112,10 +117,14 @@ async def analyze_player_style(nickname: str, mode: Mode = "랭크") -> str:
         service = _service()
         report = await service.mode_report(nickname, mode, 20 if mode == "코발트" else DIAGNOSIS_GAMES)
         db = _mode_db(mode)
-        text = diagnose(db, report, mode) if mode != "코발트" else None
-        return text or analyze_style(db, report, mode)
+        result = diagnose(db, report, mode) if mode != "코발트" else None
+        if result is None:
+            return analyze_style(db, report, mode)
+        if view == "자료":
+            return f"{result.report}\n\n{result.details}"
+        return DIRECT_PREFIX + result.report
     except PlayerNotFound:
-        return f"'{nickname}' 닉네임을 찾지 못했습니다. 게임 안 표기와 똑같은지 확인해 달라고 안내하세요."
+        return not_found_text(_service().conn, nickname)
     except ErApiError as exc:
         log.warning("ER API 응답 없음: %s", exc)
         return API_DOWN

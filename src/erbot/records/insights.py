@@ -5,6 +5,7 @@
 """
 
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 
 from erbot.common.db import Database
 from erbot.gamedata.repository import GameData
@@ -39,7 +40,27 @@ def _rp(ms: list[MatchRecord]) -> int | None:
     return sum(gains) if gains else None
 
 
-def character_lines(db: Database, gd: GameData, matches: list[MatchRecord], patch: str, rp: int | None) -> list[str]:
+@dataclass
+class CharacterFit:
+    name: str
+    games: int
+    avg_rank: float
+    top3: float
+    rp_sum: int | None
+    base_rank: float | None     # 같은 점수대 같은 실험체 평균 등수(표본 30건 미만이면 None)
+    base_top3: float | None
+
+    @property
+    def fit(self) -> str | None:
+        """잘 맞음 / 안 맞음 / 평균 수준. 판수가 모자라거나 비교 기준이 없으면 None."""
+        if self.base_rank is None or self.games < FIT_MIN_GAMES:
+            return None
+        gap = self.base_rank - self.avg_rank
+        return "잘 맞음" if gap >= FIT_GAP else "안 맞음" if gap <= -FIT_GAP else "평균 수준"
+
+
+def character_fits(db: Database, gd: GameData, matches: list[MatchRecord], patch: str,
+                   rp: int | None) -> list[CharacterFit]:
     by: dict[int, list[MatchRecord]] = defaultdict(list)
     for m in matches:
         if m.character_code:
@@ -53,22 +74,41 @@ def character_lines(db: Database, gd: GameData, matches: list[MatchRecord], patc
         " FROM mt_player p JOIN mt_game g USING (game_id) WHERE g.patch = %s AND p.character = ANY(%s)" + band
         + " GROUP BY 1", [patch, [c for c, _ in top], *params]).fetchall()
     base = {r[0]: (r[1], float(r[2]), float(r[3])) for r in rows}
-    lines = ["[실험체별 성적] 최근 경기 / 같은 점수대 같은 실험체 평균"]
+    out = []
     for code, ms in top:
-        rp_sum = _rp(ms)
-        mine = (f"{gd.character_name(code)} {len(ms)}판: 평균 {_avg_rank(ms):.1f}등 · TOP3 {_top3(ms):.0%}"
-                + (f" · RP 합계 {rp_sum:+,}" if rp_sum is not None else ""))
         b = base.get(code)
-        if not b or b[0] < 30:
+        ok = bool(b) and b[0] >= 30
+        out.append(CharacterFit(gd.character_name(code), len(ms), _avg_rank(ms), _top3(ms), _rp(ms),
+                                b[1] if ok else None, b[2] if ok else None))
+    return out
+
+
+def character_lines(fits: list[CharacterFit]) -> list[str]:
+    """근거 자료용: 실험체마다 내 성적과 같은 점수대 같은 실험체 평균."""
+    if not fits:
+        return []
+    lines = ["[실험체별 성적] 최근 경기 / 같은 점수대 같은 실험체 평균"]
+    for c in fits:
+        mine = (f"{c.name} {c.games}판: 평균 {c.avg_rank:.1f}등 · TOP3 {c.top3:.0%}"
+                + (f" · RP 합계 {c.rp_sum:+,}" if c.rp_sum is not None else ""))
+        if c.base_rank is None:
             lines.append(f"- {mine}")
             continue
-        gap = b[1] - _avg_rank(ms)
-        fit = ""
-        if len(ms) >= FIT_MIN_GAMES:
-            fit = (f" → 잘 맞음(평균보다 {gap:.1f}등 높음)" if gap >= FIT_GAP
-                   else f" → 안 맞음(평균보다 {-gap:.1f}등 낮음)" if gap <= -FIT_GAP else " → 평균 수준")
-        lines.append(f"- {mine} / 평균 {b[1]:.1f}등 · TOP3 {b[2]:.0%}{fit}")
+        gap = c.base_rank - c.avg_rank
+        fit = {"잘 맞음": f" → 잘 맞음(평균보다 {gap:.1f}등 높음)",
+               "안 맞음": f" → 안 맞음(평균보다 {-gap:.1f}등 낮음)", "평균 수준": " → 평균 수준", None: ""}[c.fit]
+        lines.append(f"- {mine} / 평균 {c.base_rank:.1f}등 · TOP3 {c.base_top3:.0%}{fit}")
     return lines
+
+
+def character_brief(fits: list[CharacterFit], limit: int = 3) -> list[str]:
+    """리포트용 한 줄씩: '헨리 22판 · 판당 +24 · 평균 3.8등 → 잘 맞음'."""
+    out = []
+    for c in fits[:limit]:
+        per_game = f" · 판당 {c.rp_sum / c.games:+.0f}" if c.rp_sum is not None else ""
+        verdict = f" → {c.fit}" if c.fit else ""
+        out.append(f"{c.name} {c.games}판{per_game} · 평균 {c.avg_rank:.1f}등{verdict}")
+    return out
 
 
 def _first_weapon(m: MatchRecord) -> int | None:
@@ -78,14 +118,16 @@ def _first_weapon(m: MatchRecord) -> int | None:
     return int(v) if v else None
 
 
-def build_lines(db: Database, gd: GameData, matches: list[MatchRecord], patch: str, rp: int | None) -> list[str]:
+def build_review(db: Database, gd: GameData, matches: list[MatchRecord], patch: str,
+                 rp: int | None) -> tuple[str | None, list[str], list[str]]:
+    """(주 실험체 이름, 근거 자료 줄, 바꾸라는 제안). 제안이 비어 있으면 지금 빌드가 같은 점수대 정석입니다."""
     counts = Counter(m.character_code for m in matches if m.character_code)
     if not counts:
-        return []
+        return None, [], []
     code, n_main = counts.most_common(1)[0]
     mine = [m for m in matches if m.character_code == code]
     if n_main < 3:
-        return []
+        return None, [], []
     lo = max(0, rp - RP_WINDOW) // 1000 * 1000 if rp is not None else -1
     hi = rp + RP_WINDOW if rp is not None else 1 << 30
     where = " WHERE patch = %s AND character = %s AND rp_bucket >= %s AND rp_bucket < %s"
@@ -94,7 +136,7 @@ def build_lines(db: Database, gd: GameData, matches: list[MatchRecord], patch: s
     sub_games = db.execute("SELECT COALESCE(sum(games), 0) FROM mt_build_summary" + where + " AND kind = 'sub_games'",
                            params).fetchone()[0]
     if not char_games:
-        return []
+        return None, [], []
     dims = [
         ("주 특성", "trait", 0, [[m.core_trait_code] for m in mine if m.core_trait_code], gd.trait_name, char_games),
         ("부특성 첫 묶음", "sub", 0, [m.sub_trait_codes[:2] for m in mine if m.sub_trait_codes], gd.trait_name,
@@ -106,6 +148,7 @@ def build_lines(db: Database, gd: GameData, matches: list[MatchRecord], patch: s
     ]
     cname = gd.character_name(code)
     lines = [f"[주 실험체 빌드: {cname}] 내 선택 / 같은 점수대 {cname}의 선택과 성적"]
+    changes: list[str] = []
     for label, kind, slot, picks, name_of, total in dims:
         if not picks or not total:
             continue
@@ -133,8 +176,14 @@ def build_lines(db: Database, gd: GameData, matches: list[MatchRecord], patch: s
         if best is not None and best != pop:
             parts.append(f"성적 1위 {desc(best)}")
         lines.append(f"- {label}: " + " · ".join(parts))
-        lines.append(f"  → {_suggest(chosen, pop, best, stat, name_of)}")
-    return lines if len(lines) > 1 else []
+        suggestion = _suggest(chosen, pop, best, stat, name_of)
+        lines.append(f"  → {suggestion}")
+        if not suggestion.startswith(KEEP):
+            changes.append(f"{label}: {suggestion.removeprefix('제안: ')}")
+    return (cname, lines, changes) if len(lines) > 1 else (None, [], [])
+
+
+KEEP = "제안: 지금 선택이 같은 점수대 정석·성적 상위라 그대로 유지"
 
 
 def _suggest(chosen: list[int], pop: int, best: int | None, stat: dict, name_of) -> str:
@@ -142,19 +191,30 @@ def _suggest(chosen: list[int], pop: int, best: int | None, stat: dict, name_of)
     known = [c for c in chosen if c in stat]
     target = best if best is not None else pop
     if target in chosen:
-        return "제안: 지금 선택이 같은 점수대 정석·성적 상위라 그대로 유지"
+        return KEEP
     if not known:
         return f"제안: 같은 점수대에서 많이 쓰는 {name_of(pop)}"
     worst = max(known, key=lambda c: stat[c][1])
     gain = stat[worst][1] - stat[target][1]
     if gain < BEST_GAP:
-        return "제안: 지금 선택이 같은 점수대 정석·성적 상위라 그대로 유지"
+        return KEEP
     return (f"제안: {name_of(worst)} 대신 {name_of(target)}"
             f"(같은 점수대 평균 {stat[worst][1]:.2f}등 → {stat[target][1]:.2f}등)")
 
 
+def trend(matches: list[MatchRecord]) -> tuple[str, int, float, int, float] | None:
+    """(흐름, 최근 판수, 최근 평균 등수, 그 전 판수, 그 전 평균 등수). 최근 경기는 최신 순입니다."""
+    if len(matches) < TREND_MIN_GAMES:
+        return None
+    half = len(matches) // 2
+    new, old = matches[:half], matches[half:]
+    gap = _avg_rank(old) - _avg_rank(new)
+    flow = "좋아지는 중" if gap >= TREND_GAP else "떨어지는 중" if gap <= -TREND_GAP else "비슷하게 유지"
+    return flow, len(new), _avg_rank(new), len(old), _avg_rank(old)
+
+
 def trend_lines(matches: list[MatchRecord]) -> list[str]:
-    """최근 경기는 최신 순입니다. 최근 절반과 그 전 절반을 견줍니다."""
+    """최근 절반과 그 전 절반을 견줍니다."""
     if len(matches) < TREND_MIN_GAMES:
         return []
     half = len(matches) // 2
@@ -167,17 +227,3 @@ def trend_lines(matches: list[MatchRecord]) -> list[str]:
     gap = _avg_rank(old) - _avg_rank(new)
     flow = ("좋아지는 중" if gap >= TREND_GAP else "떨어지는 중" if gap <= -TREND_GAP else "비슷하게 유지")
     return ["[최근 흐름]", f"- 최근 {len(new)}판 {part(new)} / 그 전 {len(old)}판 {part(old)} → {flow}"]
-
-
-def involvement_line(db: Database, matches: list[MatchRecord], patch: str, rp: int | None) -> list[str]:
-    """킬 관여율 = (내 킬 + 어시스트) ÷ 팀 킬."""
-    ms = [m for m in matches if m.team_kills]
-    if len(ms) < 5:
-        return []
-    mine = sum(m.kills + m.assists for m in ms) / sum(m.team_kills for m in ms)
-    band, params = _band_sql(rp)
-    row = db.execute("SELECT sum(p.kills + p.assists)::float / NULLIF(sum(p.team_kill), 0) FROM mt_player p"
-                     " JOIN mt_game g USING (game_id) WHERE g.patch = %s AND p.team_kill > 0" + band,
-                     [patch, *params]).fetchone()
-    base = f" · 같은 점수대 평균 {row[0]:.0%}" if row and row[0] else ""
-    return [f"- 킬 관여율(내 킬+어시스트 ÷ 팀 킬): {mine:.0%}{base}"]

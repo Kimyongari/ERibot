@@ -652,7 +652,9 @@ def test_style_ignores_differences_within_noise():
 
 
 def _rich_player(rng, char: int, weapon: int, rank: int, *, credit_bonus: float = 0.0) -> dict:
-    """등수가 좋을수록 오래 살고 분당 크레딧이 많은 가짜 참가자(분 단위 기록 포함)."""
+    """등수가 좋을수록 오래 살고 분당 크레딧이 많은 가짜 참가자(분 단위 기록 포함). RP는 공식 점수표대로."""
+    from erbot.gamedata.rank_rules import ELIMINATION_POINTS, SURVIVAL_POINTS
+
     seconds = int(1380 - (rank - 1) * 140 + rng.uniform(-60, 60))
     minutes = seconds // 60
     per_min = 62 + (4.5 - rank) * 2.5 + credit_bonus
@@ -660,20 +662,25 @@ def _rich_player(rng, char: int, weapon: int, rank: int, *, credit_bonus: float 
     tk = [min(20, int(i * (0.7 - rank * 0.03) + rng.uniform(0, 1.5))) for i in range(1, minutes + 1)]
     tk = [max(tk[: i + 1]) for i in range(len(tk))] + [0] * (20 - min(20, minutes))
     deaths = rng.randint(1, 4)
+    team_kill = tk[min(19, minutes - 1)]
+    eliminations = team_kill // 2
+    in_game = SURVIVAL_POINTS[rank] + eliminations * ELIMINATION_POINTS[rank]
     p = _player(char, rank, weapon=weapon)
     p.update(
         playTime=seconds, duration=seconds, totalVFCredits=credits, totalTKPerMin=tk[:20], playerDeaths=deaths,
         creditRevivalCount=rng.randint(0, 1), equipmentGrade={str(i): 4 + (minutes > 12 + i) for i in range(5)},
         totalGainVFCredit=sum(credits), crGetAnimal=int(sum(credits) * 0.3), crGetMutant=0, monsterKill=30,
-        mmrGainInGame=max(0, 60 - rank * 7), mmrLossEntryCost=-45, mmrGain=max(0, 60 - rank * 7) - 45,
+        mmrGainInGame=in_game, mmrLossEntryCost=-45, mmrGain=in_game - 45, teamElimination=eliminations,
+        teamDownCanEliminate=0, teamDownCanNotEliminate=team_kill - eliminations,
         damageToPlayer=int(seconds * rng.uniform(10, 16)), damageFromPlayer=int(seconds * rng.uniform(12, 16)),
-        viewContribution=int(seconds / 60 * rng.uniform(0.8, 1.6)), teamKill=tk[min(19, minutes - 1)],
+        viewContribution=int(seconds / 60 * rng.uniform(0.8, 1.6)), teamKill=team_kill,
         killer="player", killerCharacter="Tester", killerWeapon="Rapier", causeOfDeath="basicAttack", placeOfDeath="60",
     )
     return p
 
 
-def test_play_diagnosis_ranks_factors_by_evidence(meta_db, monkeypatch):
+def test_play_diagnosis_report(meta_db, monkeypatch):
+    """분석 리포트: RP 구조(생존 + 처치 - 입장료), 플레이스타일, RP 영향이 큰 순서의 요인, 올리는 방법."""
     import random
     from dataclasses import replace
 
@@ -689,13 +696,14 @@ def test_play_diagnosis_ranks_factors_by_evidence(meta_db, monkeypatch):
         for i in range(n):
             raw = _rich_player(rng, 1, 5, 2 + i % 6, credit_bonus=bonus)
             out.append(replace(_match(raw["gameRank"], "테스트맨"), raw=raw, character_code=1, weapon_code=5,
-                               play_seconds=raw["playTime"], deaths=raw["playerDeaths"]))
+                               play_seconds=raw["playTime"], deaths=raw["playerDeaths"], mmr_gain=raw["mmrGain"],
+                               team_kills=raw["teamKill"]))
         return out
 
     rng = random.Random(7)
     games = mine(rng, 20, -9.0)
     report = PlayerReport("닉", season, games, summarize(games), summarize(games), "랭크", 20)
-    assert diagnosis.diagnose(meta_db, report) is None          # 비교 기준이 없으면 진단하지 않음(예전 분석으로)
+    assert diagnosis.diagnose(meta_db, report) is None          # 비교 기준이 없으면 분석하지 않음(예전 분석으로)
 
     def game():
         rows = []
@@ -708,30 +716,49 @@ def test_play_diagnosis_ranks_factors_by_evidence(meta_db, monkeypatch):
     refresh_summaries(meta_db, force_factors=True)
     band, patch, imps = factors.importance(meta_db, 6200)
     assert band == "다이아몬드~메테오라이트" and imps["credit_8m"].gap > 0.5      # 크레딧이 많을수록 등수가 좋은 자료
-    assert abs(imps["view_pm"].gap) < abs(imps["credit_8m"].gap)                 # 시야는 등수와 무관하게 만든 자료
+    assert imps["credit_8m"].rp_gap > diagnosis.RP_REFERENCE                     # 그래서 판 안에서 버는 RP도 많음
+    assert abs(imps["view_pm"].rp_gap) < diagnosis.RP_REFERENCE                  # 시야는 성적과 무관하게 만든 자료
     monkeypatch.setattr(diagnosis, "MIN_POPULATION", 1000)
-    text = diagnosis.diagnose(meta_db, report)
-    assert text.startswith("닉 플레이 진단 (랭크 게임, 이번 시즌 최근 20판, RP 6,200 (메테오라이트))")
-    main = text[text.index("[등수 영향이 큰 순서]"):text.index("[먼저 볼 것")]
-    assert "🔴 초반 성장(8분까지 번 크레딧) " in main and "→ 하위 약" in main and "· 영향 큼 (" in main
-    assert "근거: 이 값이 좋은 쪽 25%는 TOP3에" in main and "중요도" not in text and "등에 해당" not in text
-    first = text[text.index("[먼저 볼 것"):text.index("[강점]")]
-    assert "번 크레딧" in first and "시야" not in first and "분당 딜" not in first
-    ref = text[text.index("[참고 지표"):text.index("[먼저 볼 것")]
+    result = diagnosis.diagnose(meta_db, report)
+    text, detail = result.report, result.details
+    assert text.startswith("**닉 · 랭크 최근 20판 · 메테오라이트 (6,200 RP)**\n**🧭 ")
+    assert "평균 수준이라 RP가 제자리** (1등 0번 · 6등 이하 6번)" in text.splitlines()[1]
+    assert len(text) < 1900                                                      # 디스코드 메시지 하나에 들어감
+    rp = text[text.index("**💰 RP가 벌리는 곳, 새는 곳**"):text.index("**🎭 플레이스타일: ")]
+    assert "- 생존 점수 **" in rp and "- 처치 점수 **" in rp and "팀 킬 " in rp and "- 입장료 **-45** → 순 **" in rp
+    style = text[text.index("**🎭 플레이스타일: "):text.index("**📊 RP 영향이 큰 순서로 본 내 위치**")]
+    assert "- 점수 출처: **" in style and "- 기복: **" in style and "- 교전 시점: **" in style
+    assert "- 킬 관여: **" in style
+    main = text[text.index("**📊 RP 영향이 큰 순서로 본 내 위치**"):text.index("**🎯 RP 올리려면**")]
+    assert "🔴 8분 크레딧 **" in main and "하위 약" in main and "· 영향 " in main
+    assert "분당 시야 점수" not in main and "분당 딜" not in main               # 참고 지표는 리포트에 싣지 않음
+    order = [line.split(" ")[2] for line in main.splitlines() if line[:1].isdigit()]
+    assert len(order) >= 3
+    tips = text[text.index("**🎯 RP 올리려면**"):text.index("**🎮 실험체**")]
+    assert "8분 크레딧: " in tips and "시야" not in tips and "분당 딜" not in tips
+    assert "**🎮 실험체** 테스트맨 20판 · 판당 " in text
+    assert "**🛠 빌드(테스트맨)** 지금 빌드가 같은 점수대 정석이에요" in text
+    assert "**💀 죽는 패턴** 판당 데스 " in text and "자주 잡힌 상대 Tester(레이피어) 20번" in text
+    assert text.splitlines()[-1].startswith("📌 랭크 · 이번 시즌 최근 20판 · 비교: RP 5,200~7,200 구간")
+    assert "중요도" not in text and "단정" not in text and "흔들리는 폭" not in text
+    # 근거 자료: 요인 전체와 참고 지표, 그리고 한 줄로 줄였던 부분의 자세한 줄
+    assert "[요인 전체]" in detail and "초반 성장(8분까지 번 크레딧)" in detail
+    ref = detail[detail.index("[참고 지표"):detail.index("[킬 관여율]")]
     assert "분당 시야 점수" in ref and "분당 딜" in ref
-    assert "[탈락 시점]" in text and "[사망 기록]" in text and "나를 처치한 실험체" in text and "[RP 변화]" in text
-    assert "오른 판" in text and "내린 판" in text and "입장료" not in text
-    assert "팀 킬 1번의 RP 가치" in text and "판수는 판정에 이미 반영" in text
-    assert "[최근 흐름]" in text and "킬 관여율" in text and "[실험체별 성적]" in text
-    assert "- 테스트맨 20판: 평균" in text and "→ " in text[text.index("[실험체별 성적]"):]
-    assert "[주 실험체 빌드: 테스트맨]" in text and "첫 무기" in text and "가장 많이 씀 시험 투척기" in text
-    assert "→ 제안: 지금 선택이 같은 점수대 정석" in text
-    assert "단정" not in text and "흔들리는 폭 안" not in text
+    assert "[처치 구성]" in detail and "[최근 흐름]" in detail and "[실험체별 성적]" in detail
+    assert "- 테스트맨 20판: 평균" in detail and "→ " in detail[detail.index("[실험체별 성적]"):]
+    assert "[주 실험체 빌드: 테스트맨]" in detail and "첫 무기" in detail and "가장 많이 씀 시험 투척기" in detail
+    assert "→ 제안: 지금 선택이 같은 점수대 정석" in detail
+    assert "[탈락 시점]" in detail and "[사망 기록]" in detail and "나를 처치한 실험체" in detail
     # 기준과 같은 수준으로 번 사람은 크레딧이 보완으로 나오지 않음
     ok = mine(random.Random(11), 20, 0.0)
-    text2 = diagnosis.diagnose(meta_db, PlayerReport("닉", season, ok, summarize(ok), summarize(ok), "랭크", 20))
-    first2 = text2[text2.index("[먼저 볼 것"):text2.index("[강점]")]
-    assert "번 크레딧" not in first2
+    text2 = diagnosis.diagnose(meta_db, PlayerReport("닉", season, ok, summarize(ok), summarize(ok), "랭크", 20)).report
+    assert "🔴 8분 크레딧" not in text2 and "8분 크레딧: " not in text2[text2.index("**🎯 RP 올리려면**"):]
+    # 일반 게임은 RP가 없어 RP 구조와 스타일을 빼고, 등수 영향으로 봄
+    normal = diagnosis.diagnose(meta_db, PlayerReport("닉", season, games, summarize(games), summarize(games),
+                                                     "일반", 20), "일반").report
+    assert "💰" not in normal and "🎭" not in normal and "**🎯 먼저 해 볼 것**" in normal
+    assert normal.startswith("**닉 · 일반 최근 20판**")
 
 
 def test_parse_role_aliases():
@@ -780,3 +807,50 @@ def test_role_stats_without_role_data(meta_db):
     stats = MetaStats(meta_db)
     assert "역할군 정보가 아직 없습니다" in stats.role_stats(tier="전체")
     assert "역할군 정보가 아직 없습니다" in stats.ranking(role="탱커", tier="전체")
+
+
+def test_runner_rests_when_new_games_are_scarce(meta_db, normal_db, monkeypatch):
+    """호출만 많이 쓰고 새 경기가 거의 안 나오면 그 모드는 한동안 건너뜁니다."""
+    from erbot.meta import runner as runner_mod
+    from erbot.meta.collector import RANKED, CollectReport
+
+    now = [0.0]
+    reports = [CollectReport(mode="랭크", games=3, calls=400), CollectReport(mode="랭크", games=200, calls=400)]
+    runs = []
+
+    class FakeCollector:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def run(self, batch, max_calls):
+            runs.append(now[0])
+            return reports[min(len(runs) - 1, 1)]
+
+    monkeypatch.setattr(runner_mod, "MetaCollector", FakeCollector)
+    runner = runner_mod.MetaRunner(None, meta_db, "unused", daily={RANKED: 100}, keep_patches=3,
+                                   clock=lambda: now[0], rest_seconds=900)
+    asyncio.run(runner.step())                 # 400번 불러 3판: 쉬기 시작
+    now[0] = 300
+    assert asyncio.run(runner.step()) == []    # 쉬는 중이라 건너뜀
+    now[0] = 901
+    assert len(asyncio.run(runner.step())) == 1 and runs == [0.0, 901]
+    now[0] = 1000
+    assert len(asyncio.run(runner.step())) == 1   # 400번에 200판이면 쉬지 않음
+
+
+def test_verdict_uses_contrast_when_cause_and_rp_direction_disagree():
+    from types import SimpleNamespace
+
+    from erbot.records.diagnosis import _verdict
+
+    def verdict(surv, kill, net):
+        return _verdict(SimpleNamespace(surv=surv, kill=kill, base_surv=14, base_kill=50, net=net, tk=10, base_tk=9))
+
+    # 까닭과 결과가 같은 쪽이면 '~해서'
+    assert verdict(8, 40, -11) == "생존 점수와 처치 점수 모두 같은 점수대보다 낮아 RP가 내려가는 중"
+    assert verdict(8, 51, 0) == "킬은 내는데 하위권 마감이 잦아 RP가 제자리"
+    assert verdict(17, 56, 12) == "생존 점수와 처치 점수 모두 같은 점수대보다 높아 RP가 오르는 중"
+    # 어긋나면 '~하지만'(입장료가 싼 낮은 티어는 평균보다 덜 벌어도 오름)
+    assert verdict(8, 40, 12) == "생존 점수와 처치 점수 모두 같은 점수대보다 낮지만 RP는 오르는 중"
+    assert verdict(17, 50, -7) == "등수를 같은 점수대보다 잘 지키지만 RP는 내려가는 중"
+    assert verdict(14, 50, 9) == "생존 점수와 처치 점수 모두 같은 점수대 평균 수준이고 RP는 오르는 중"

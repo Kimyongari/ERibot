@@ -83,7 +83,7 @@ def prune_old_games(db: Database, keep_patches: int = 2) -> int:
     refresh_summaries(db, old)
     with db.transaction():
         deleted = db.execute("DELETE FROM mt_game WHERE patch = ANY(%s)", (old,)).rowcount
-        for table in ("mt_diag_summary", "mt_factor", "mt_rp_rank"):   # 진단 기준은 경기 단위 기록이 남은 패치만
+        for table in ("mt_diag_summary", "mt_factor"):   # 진단 기준은 경기 단위 기록이 남은 패치만
             db.execute(f"DELETE FROM {table} WHERE patch = ANY(%s)", (old,))
     log.info("메타: 오래된 패치 %s의 경기 %d건 정리(요약표는 남김)", old, deleted)
     return deleted

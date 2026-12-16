@@ -18,7 +18,7 @@ from erbot.graph.embeddings import Embedder
 from erbot.graph.queries import GraphQueries
 from erbot.graph.service import GraphService
 from erbot.graph.store import GraphStore, GraphUnavailable
-from erbot.records.service import API_DOWN, PlayerNotFound, RecordsService
+from erbot.records.service import API_DOWN, PlayerNotFound, RecordsService, not_found_text
 
 EntityType = Literal["character", "item", "trait", "item_skill", "area", "system"]
 UNAVAILABLE = "지식그래프가 아직 준비되지 않았습니다({reason}). 다른 도구(patchnotes__)로 답하세요."
@@ -64,7 +64,7 @@ async def get_my_patch_briefing(nickname: str, version: str | None = None) -> st
     try:
         report = await _records().report(nickname, 20)
     except PlayerNotFound:
-        return f"'{nickname}' 닉네임을 찾지 못했습니다. 게임 안 표기와 똑같은지 확인해 달라고 안내하세요."
+        return not_found_text(_records().conn, nickname)
     except ErApiError as exc:
         log.warning("ER API 응답 없음: %s", exc)
         return API_DOWN

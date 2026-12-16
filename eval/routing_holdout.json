@@ -1,0 +1,500 @@
+{
+ "_설명": "이름 확인 1단계(닉네임 뽑기)만 보는 검증 문항. 닉네임은 모두 지어낸 말이고, 지시문을 고칠 때 쓴 eval/routing.json과 지시문의 예에 나오지 않는 낱말로 썼습니다. 지시문을 이 문항에 맞춰 고치지 않습니다.",
+ "items": [
+  {
+   "id": "x01",
+   "q": "아침 전적 좀 봐줘",
+   "shape": "닉네임: 흔한 낱말·때를 뜻하는 말",
+   "players": [
+    "아침"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x02",
+   "q": "한밤 이번 시즌 평가해줘",
+   "shape": "닉네임: 흔한 낱말·때를 뜻하는 말",
+   "players": [
+    "한밤"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x03",
+   "q": "안개 전적 객관적으로 분석해줘",
+   "shape": "닉네임: 흔한 낱말·때를 뜻하는 말",
+   "players": [
+    "안개"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x04",
+   "q": "주말 티어 몇이야",
+   "shape": "닉네임: 흔한 낱말·때를 뜻하는 말",
+   "players": [
+    "주말"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x05",
+   "q": "겨울 요즘 어때",
+   "shape": "닉네임: 흔한 낱말·때를 뜻하는 말",
+   "players": [
+    "겨울"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x06",
+   "q": "연필 최근 10판 분석",
+   "shape": "닉네임: 흔한 낱말·때를 뜻하는 말",
+   "players": [
+    "연필"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x07",
+   "q": "탱커장인 전적",
+   "shape": "닉네임: 역할·용어가 든 말",
+   "players": [
+    "탱커장인"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x08",
+   "q": "힐러만합니다 최근 전적 분석",
+   "shape": "닉네임: 역할·용어가 든 말",
+   "players": [
+    "힐러만합니다"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x09",
+   "q": "스증충 티어 알려줘",
+   "shape": "닉네임: 역할·용어가 든 말",
+   "players": [
+    "스증충"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x10",
+   "q": "제니원챔 어때",
+   "shape": "닉네임: 역할·용어가 든 말",
+   "players": [
+    "제니원챔"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x11",
+   "q": "제니 전적 분석해줘",
+   "shape": "닉네임이자 게임 말",
+   "players": [
+    "제니"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x12",
+   "q": "아이솔 티어 몇이야",
+   "shape": "게임 질문(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "game"
+  },
+  {
+   "id": "x13",
+   "q": "스노우볼 전적 좀",
+   "shape": "닉네임이자 게임 말",
+   "players": [
+    "스노우볼"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x14",
+   "q": "한타 전적 분석해줘",
+   "shape": "닉네임이자 게임 말",
+   "players": [
+    "한타"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x15",
+   "q": "닉네임 닷지 이번시즌 평가",
+   "shape": "닉네임이자 게임 말",
+   "players": [
+    "닷지"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x16",
+   "q": "닉네임 한타 전적",
+   "shape": "닉네임이자 게임 말",
+   "players": [
+    "한타"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x17",
+   "q": "닉 아이솔 분석해줘",
+   "shape": "닉네임이자 게임 말",
+   "players": [
+    "아이솔"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x18",
+   "q": "제니 유저 요즘 어때",
+   "shape": "닉네임이자 게임 말",
+   "players": [
+    "제니"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x19",
+   "q": "모래시계 기준으로 이번 패치 브리핑해줘",
+   "shape": "닉네임 + 게임 질문",
+   "players": [
+    "모래시계"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x20",
+   "q": "눈사람이 아이솔 하면 승률 어때",
+   "shape": "닉네임 + 게임 질문",
+   "players": [
+    "눈사람"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x21",
+   "q": "카스테라한테 맞는 실험체 추천해줘",
+   "shape": "닉네임 + 게임 질문",
+   "players": [
+    "카스테라"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x22",
+   "q": "오늘은쉴게요 전적",
+   "shape": "닉네임: 문장 같은 말·그 밖",
+   "players": [
+    "오늘은쉴게요"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x23",
+   "q": "배고파요 이번 시즌 평가 좀",
+   "shape": "닉네임: 문장 같은 말·그 밖",
+   "players": [
+    "배고파요"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x24",
+   "q": "새벽감성 어때",
+   "shape": "닉네임: 문장 같은 말·그 밖",
+   "players": [
+    "새벽감성"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x25",
+   "q": "저녁노을",
+   "shape": "닉네임: 문장 같은 말·그 밖",
+   "players": [
+    "저녁노을"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x26",
+   "q": "솔방울이랑 도토리 중 누가 더 고수야",
+   "shape": "닉네임: 문장 같은 말·그 밖",
+   "players": [
+    "솔방울",
+    "도토리"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x27",
+   "q": "MoonRiver99 전적",
+   "shape": "닉네임: 문장 같은 말·그 밖",
+   "players": [
+    "MoonRiver99"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "x28",
+   "q": "얼음땡 유저 전적 좀",
+   "shape": "닉네임: 문장 같은 말·그 밖",
+   "players": [
+    "얼음땡"
+   ],
+   "game": [],
+   "family": "player"
+  },
+  {
+   "id": "y01",
+   "q": "제니 승률 어때",
+   "shape": "게임 질문(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y02",
+   "q": "아이솔 요즘 어때",
+   "shape": "게임 질문(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y03",
+   "q": "스노우볼이 뭐야",
+   "shape": "게임 질문(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y04",
+   "q": "탱커 추천해줘",
+   "shape": "게임 질문(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y05",
+   "q": "원딜 중에 승률 높은 애 누구야",
+   "shape": "게임 질문(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y06",
+   "q": "제니 빌드 알려줘",
+   "shape": "게임 질문(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y07",
+   "q": "이번 패치 브리핑해줘",
+   "shape": "게임 질문(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y08",
+   "q": "닷지하면 점수 깎여?",
+   "shape": "게임 질문(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y09",
+   "q": "한타 때 뭐부터 해야 돼",
+   "shape": "게임 질문(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y10",
+   "q": "새벽에 게임하니까 졸리다",
+   "shape": "잡담(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y11",
+   "q": "아침부터 랭크 돌렸더니 힘들다",
+   "shape": "잡담(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y12",
+   "q": "바람 불어서 춥다",
+   "shape": "잡담(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y13",
+   "q": "주말에 같이 할 사람",
+   "shape": "잡담(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y14",
+   "q": "겨울이라 손 시려",
+   "shape": "잡담(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y15",
+   "q": "ㅎㅇ",
+   "shape": "잡담(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y16",
+   "q": "이번 시즌 평가해줘",
+   "shape": "대상 없음(조건·대명사)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y17",
+   "q": "어제 전적 좀 봐줘",
+   "shape": "대상 없음(조건·대명사)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y18",
+   "q": "코발트 전적 봐줘",
+   "shape": "대상 없음(조건·대명사)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y19",
+   "q": "지난 시즌 티어",
+   "shape": "대상 없음(조건·대명사)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y20",
+   "q": "나 요즘 어때",
+   "shape": "대상 없음(조건·대명사)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y21",
+   "q": "최근 전적 분석해줘",
+   "shape": "대상 없음(조건·대명사)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y22",
+   "q": "랭크 전적 봐줘",
+   "shape": "대상 없음(조건·대명사)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y23",
+   "q": "이번 패치 어때",
+   "shape": "뜻으로 쓴 보통 말(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y24",
+   "q": "신캐 어때",
+   "shape": "뜻으로 쓴 보통 말(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y25",
+   "q": "빌드 평가 좀",
+   "shape": "뜻으로 쓴 보통 말(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y26",
+   "q": "요즘 밸런스 어때",
+   "shape": "뜻으로 쓴 보통 말(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  },
+  {
+   "id": "y27",
+   "q": "서버 상태 어때",
+   "shape": "뜻으로 쓴 보통 말(닉네임 없음)",
+   "players": [],
+   "game": [],
+   "family": "none"
+  }
+ ]
+}

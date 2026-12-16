@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from erbot.common.db import Database
 from erbot.common.er_api import ErApiClient, ErApiError, ErApiNotFound
 from erbot.gamedata.constants import MATCHING_MODE_KO
+from erbot.gamedata.entities import describe_name
 from erbot.gamedata.repository import GameData
 from erbot.meta.tiers import cutoffs, tier_of
 
@@ -48,6 +49,16 @@ class RecordsUnavailable(ErApiError):
 
 
 CANARY_KEY = "records_canary"
+
+
+def not_found_text(db: Database, nickname: str) -> str:
+    """닉네임을 못 찾았을 때 도구가 돌려주는 안내. 그 말이 게임 사전의 말이면(실험체·장비·용어) 무엇인지도 알려,
+    이름 확인(agent/names.py)을 거치지 못한 질문에서도 사람 질문과 게임 질문이 갈리게 합니다."""
+    what = describe_name(db, nickname)
+    if what is None:
+        return f"'{nickname}' 닉네임을 찾지 못했습니다. 게임 안 표기와 똑같은지 확인해 달라고 안내하세요."
+    return (f"'{nickname}' 닉네임의 플레이어는 없습니다. {what}. 그 이름의 통계·패치를 물은 것이면 통계·패치 도구로"
+            " 답하고, 플레이어를 물은 것이면 그런 닉네임이 없다고 안내하세요.")
 
 
 @dataclass
@@ -298,7 +309,10 @@ class RecordsService:
         gd = GameData(self.conn)
         uid = await self._user_id(nickname)
         season_id, season_label = await self._season(gd)
-        stats = await self.api.user_stats(uid, season_id)
+        try:
+            stats = await self.api.user_stats(uid, season_id)
+        except ErApiNotFound:   # 이번 시즌 기록이 없는 계정
+            stats = []
         squad = next((s for s in stats if s.get("matchingTeamMode") == SQUAD), stats[0] if stats else None)
         if not squad:
             return PlayerSummary(nickname, season_id, season_label, 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0)
@@ -326,6 +340,14 @@ class RecordsService:
             characters=characters[:5],
         )
 
+    async def _games(self, uid: str, cursor: int | None) -> tuple[list[dict], int | None]:
+        """최근 경기 한 쪽. 계정은 있는데 경기 기록이 없으면 API가 '없음'으로 답하므로 빈 목록으로 받습니다
+        (그대로 두면 'API가 응답하지 않는다'는 안내가 나갔음)."""
+        try:
+            return await self.api.user_games(uid, cursor)
+        except ErApiNotFound:
+            return [], None
+
     async def recent_matches(self, nickname: str, count: int = 20) -> list[MatchRecord]:
         gd = GameData(self.conn)
         uid = await self._user_id(nickname)
@@ -333,7 +355,7 @@ class RecordsService:
         games: list[dict] = []
         cursor = None
         while len(games) < count:
-            page, cursor = await self.api.user_games(uid, cursor)
+            page, cursor = await self._games(uid, cursor)
             games.extend(page)
             if not page or not cursor:
                 break
@@ -352,7 +374,7 @@ class RecordsService:
         picked: list[MatchRecord] = []
         cursor, scanned, past_season = None, 0, False
         for _ in range(max_pages):
-            page, cursor = await self.api.user_games(uid, cursor)
+            page, cursor = await self._games(uid, cursor)
             scanned += len(page)
             for g in page:
                 sid = _season_of(g, gd)

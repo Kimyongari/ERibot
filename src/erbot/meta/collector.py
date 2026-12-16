@@ -259,7 +259,7 @@ class Frontier:
 
 
 class MetaCollector:
-    def __init__(self, api: ErApiClient, db: Database, *, daily_games: int = 3000, pause: float = 0.4,
+    def __init__(self, api: ErApiClient, db: Database, *, daily_games: int = 3000, pause: float = 0.1,
                  backoff_first: float = BACKOFF_FIRST, backoff_max: float = BACKOFF_MAX,
                  frontier: Frontier | None = None, mode: int = RANKED) -> None:
         self.api = api

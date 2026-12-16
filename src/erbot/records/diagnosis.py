@@ -1,26 +1,32 @@
-"""플레이 진단(랭크·일반 스쿼드): 등수와 관련이 큰 요인 순서로, 근거와 함께.
+"""플레이 분석(랭크·일반 스쿼드): RP가 어디서 벌리고 새는지, 어떤 스타일인지, RP와 관련 큰 요인에서 어디쯤인지.
 
-예전 성향 분석은 킬·딜·시야 평균을 실험체 평균과 그대로 견줬습니다. 그런데 이 값들은 오래 살수록 커져서,
-일찍 떨어진 판이 많은 사람은 무엇이든 '부족'으로 나왔고(특히 시야), 무엇이 등수와 관련 있는지도 따지지 않았습니다.
-여기서는 meta/factors.py의 원칙대로 봅니다.
+리포트는 이 파일이 완성된 글로 만듭니다(모델이 다시 쓰지 않음). 숫자와 판정이 답마다 달라지지 않게 하려는 것입니다.
 
-1. 지표는 '정해진 시점까지의 값'(8분·12분)이나 '생존 시간이 같은 판끼리 비교한 값'만 씁니다.
-2. 지표마다 실제 경기에서 잰 중요도(값이 좋은 25%와 나쁜 25%의 평균 등수 차이)를 붙이고, 그 순서로 보여 줍니다.
-3. 판정은 두 조건을 모두 넘어야 합니다: 판마다 흔들리는 폭의 2배를 넘고(우연이 아님), 모집단 표준편차의 Z_FLAG배를
-   넘음(실제로 의미 있는 크기). 넘으면 그 차이가 평균 등수로 얼마에 해당하는지(관련 크기)를 함께 적습니다.
-4. 등수와 관련이 약한 지표(시야, 분당 딜 등)는 '참고'로만 보여 주고 약점으로 지목하지 않습니다.
-5. 탈락 시점, 사망 기록(누구에게·무엇으로·어디서), 잘 풀린 판과 안 풀린 판의 차이, RP 구조를 따로 보여 줍니다.
-
-상관관계이지 원인이 증명된 것은 아니라서, 도구 결과에도 '함께 나타난 차이'라고 적습니다.
+1. RP 구조: 한 판의 RP = 생존 점수 + 처치 점수 - 입장료(gamedata/rank_rules.py, 공식 표). 판마다 이 셋으로 나눠
+   같은 점수대 평균과 견줍니다. 상관이 아니라 점수 규칙 그대로의 산수입니다.
+2. 플레이스타일: 번 점수 중 처치 점수의 비중(킬형·순위형·균형형)과 번 점수의 크기, 판별 RP의 기복으로 이름을 붙이고,
+   교전 타이밍·성장 방식·킬 관여 같은 꼬리표에는 근거 숫자를 함께 적습니다.
+3. 요인별 위치: meta/factors.py의 지표(8분·12분 시점 값, 생존 시간이 같은 판끼리 비교한 값)를 RP와 관련이 큰
+   순서로 보여 줍니다. 판정은 두 조건을 모두 넘어야 합니다: 판마다 흔들리는 폭의 TREND_Z배를 넘고, 모집단
+   표준편차의 Z_FLAG배를 넘음. RP와 관련이 약한 지표는 '참고'로만 두고 약점으로 지목하지 않습니다.
+4. 실험체 궁합, 주 실험체 빌드, 죽는 패턴, 탈락 시점은 한 줄씩. 자세한 줄은 근거 자료(details)에 둡니다.
 """
 
 import math
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from erbot.common.db import Database
 from erbot.gamedata.constants import AREA_KO, WEAPON_ENUM_KO
+from erbot.gamedata.rank_rules import (
+    DOWN_POINTS,
+    DOWN_POINTS_EARLY,
+    ELIMINATION_POINTS,
+    SURVIVAL_POINTS,
+    survival_points,
+)
 from erbot.gamedata.repository import GameData
+from erbot.meta.collector import _tk_at
 from erbot.meta.factors import (
     CP8,
     FACTORS,
@@ -30,22 +36,47 @@ from erbot.meta.factors import (
     Importance,
     baseline_grid,
     importance,
-    rp_by_rank,
 )
-from erbot.records.insights import build_lines, character_lines, involvement_line, trend_lines
+from erbot.records.insights import (
+    FIT_MIN_GAMES,
+    CharacterFit,
+    build_review,
+    character_brief,
+    character_fits,
+    character_lines,
+    trend,
+    trend_lines,
+)
 from erbot.records.service import MatchRecord, PlayerReport
 
 MIN_GAMES = 5          # 지표 하나를 판정하는 데 필요한 판 수
 MIN_BASE = 30          # 비교 기준으로 쓰는 최소 표본
 MIN_POPULATION = 2000  # 비교 기준 전체 표본이 이보다 적으면 진단하지 않음(예전 분석으로 대신)
 NOISE_Z = 2.0          # 기준과의 차이가 판마다 흔들리는 폭(표준오차)의 이 배수를 넘으면 '뚜렷함'(약 95%)
-TREND_Z = 1.5          # 이 배수를 넘으면 '그런 편'(약 87%, 확실하지는 않음)
+TREND_Z = 1.5          # 이 배수를 넘으면 '그런 편'(약 87%)
 Z_FLAG = 0.25          # 그리고 모집단 표준편차의 이만큼은 벗어나야 강점·보완으로 침
-EFFECT_BIG, EFFECT_MID = 0.7, 0.45   # 등수 영향 '큼'/'보통'의 경계(좋은 25%와 나쁜 25%의 평균 등수 차이)
-REFERENCE_GAP = 0.3    # 중요도(평균 등수 차이)가 이보다 작으면 '참고 지표'
+RP_REFERENCE = 12.0    # 상·하위 25%의 판당 RP 차이가 이보다 작으면 '참고 지표'(랭크)
+RANK_REFERENCE = 0.3   # RP가 없는 일반 게임은 평균 등수 차이로 같은 판단
+EFFECT_BIG, EFFECT_MID = 0.7, 0.45   # 일반 게임의 등수 영향 '큼'/'보통' 경계(평균 등수 차이)
+SHARE_GAP = 0.05       # 처치 점수 비중이 같은 점수대보다 이만큼(40판 기준) 다르면 킬형·순위형
+LEVEL_GAP = 0.08       # 번 점수가 같은 점수대보다 이 비율 넘게 다르면 '크게 버는'·'덜 버는'
+SWING_HIGH, SWING_LOW = 1.2, 0.8     # 판별 RP 흔들림이 같은 점수대의 이 배수면 기복 큼·꾸준함
+SWING_MIN_GAMES = 15
+LOW_RANK = 6           # 이 등수부터 하위권으로 묶어 손실을 따로 셈
+LOBBY_LOW = 3 / 8      # 8팀 중 6~8등은 늘 세 팀이라, 하위권으로 끝날 비율의 로비 평균은 고정값
+REPORT_FACTORS = 6     # 리포트에 싣는 요인 줄 수(표시가 붙은 요인은 넘어도 모두 실음)
+ALL_MINUTES = range(0, 99)
 # (이름, 시작 분, 끝 분): 탈락 시점 구간. 생존 분 단위라 경계는 분으로 맞춤(자동 부활 종료는 약 8분 20초)
-PHASES = [("초반(9분 전: 자동 부활 구간과 그 직후)", 0, 9), ("미들 전반(9~13분)", 9, 13),
-          ("미들 후반(13~20분)", 13, 20), ("엔드(20분 이후: 최종 안전지대)", 20, 99)]
+PHASES = [("초반(9분 전)", 0, 9), ("미들 전반(9~13분)", 9, 13), ("미들 후반(13~20분)", 13, 20),
+          ("엔드(20분 이후)", 20, 99)]
+MARK = {"강점": "🟢", "강점 경향": "🟡", "비슷": "⚪", "보완 경향": "🟠", "보완": "🔴", "판정 불가": "⚪"}
+LEGEND = "🟢 강점 · 🟡 좋은 편 · ⚪ 평균 · 🟠 아쉬운 편 · 🔴 보완"
+
+
+@dataclass
+class Diagnosis:
+    report: str       # 디스코드에 그대로 보낼 완성된 글
+    details: str      # 특정 부분만 물을 때 쓰는 근거 자료
 
 
 @dataclass
@@ -77,13 +108,30 @@ class Finding:
         return sign * self.diff / self.imp.sd
 
     @property
-    def impact(self) -> float | None:
-        """이 차이와 함께 나타난 평균 등수 차이(양수 = 등수가 좋아지는 쪽)."""
-        return None if self.z is None else self.z * self.imp.rank_per_sd
+    def rp_gap(self) -> float | None:
+        return None if self.imp is None else self.imp.rp_gap
+
+    @property
+    def weight(self) -> float:
+        """요인을 늘어놓는 순서: 랭크는 RP 차이, RP가 없으면 평균 등수 차이(단위가 달라 한 판 안에서는 섞이지 않음)."""
+        if self.imp is None:
+            return 0.0
+        return abs(self.imp.rp_gap) if self.imp.rp_gap is not None else abs(self.imp.gap)
+
+    @property
+    def rp_effect(self) -> float | None:
+        """이 차이와 함께 나타난 판당 RP 차이(양수 = 더 버는 쪽)."""
+        if self.z is None or self.imp.rp_per_sd is None:
+            return None
+        return self.z * self.imp.rp_per_sd
 
     @property
     def reference(self) -> bool:
-        return self.factor.group == "참고" or self.imp is None or abs(self.imp.gap) < REFERENCE_GAP
+        if self.imp is None:
+            return True
+        if self.imp.rp_gap is not None:
+            return abs(self.imp.rp_gap) < RP_REFERENCE
+        return self.factor.group == "참고" or abs(self.imp.gap) < RANK_REFERENCE
 
     @property
     def verdict(self) -> str:
@@ -97,7 +145,7 @@ class Finding:
 
     @property
     def listed(self) -> bool:
-        """표시(🟢🟡🟠🔴)가 붙은 요인은 모두 강점·먼저 볼 것에 넣습니다(표시와 목록이 어긋나지 않게)."""
+        """표시(🟢🟡🟠🔴)가 붙은 요인."""
         return self.verdict not in ("비슷", "판정 불가")
 
     def fmt(self, x: float) -> str:
@@ -106,6 +154,19 @@ class Finding:
 
 def _tb(m: MatchRecord) -> int:
     return m.play_seconds // 60
+
+
+def _mean(xs: list[float]) -> float:
+    return sum(xs) / len(xs)
+
+
+def _se(xs: list[float]) -> float | None:
+    """평균의 표준오차."""
+    n = len(xs)
+    if n < 2:
+        return None
+    mean = _mean(xs)
+    return math.sqrt(sum((x - mean) ** 2 for x in xs) / (n - 1) / n)
 
 
 def _expected(grid: Grid, f: Factor, character: int | None, tb: int) -> float | None:
@@ -130,23 +191,9 @@ def evaluate(grid: Grid, imps: dict[str, Importance], matches: list[MatchRecord]
                 base.append(e)
         if not mine:
             continue
-        n = len(mine)
         diffs = [a - b for a, b in zip(mine, base, strict=True)]
-        mean = sum(diffs) / n
-        se = math.sqrt(sum((d - mean) ** 2 for d in diffs) / (n - 1) / n) if n >= 2 else None
-        out.append(Finding(f, imps.get(f.key), sum(mine) / n, sum(base) / n, se, n))
+        out.append(Finding(f, imps.get(f.key), _mean(mine), _mean(base), _se(diffs), len(mine)))
     return out
-
-
-def _effect(x: Finding) -> str:
-    """등수 영향 크기를 말로. 값이 좋은 25%와 나쁜 25%의 평균 등수 차이로 나눕니다."""
-    if x.imp is None:
-        return "자료 없음"
-    gap = abs(x.imp.gap)
-    for name, floor in (("큼", EFFECT_BIG), ("보통", EFFECT_MID), ("작음", REFERENCE_GAP)):
-        if gap >= floor:
-            return name
-    return "거의 없음"
 
 
 def _standing(x: Finding) -> str:
@@ -157,90 +204,360 @@ def _standing(x: Finding) -> str:
     return f"하위 약 {min(50, max(5, round(p_good * 20) * 5))}%"
 
 
-# 판정을 표시 하나로: 뚜렷하면 🟢/🔴, 차이는 보이지만 판마다 흔들림이 커서 덜 뚜렷하면 🟡/🟠. 말로 단서를 달지 않습니다
-MARK = {"강점": "🟢 강점", "강점 경향": "🟡 좋은 편", "비슷": "⚪ 평균 수준", "보완 경향": "🟠 아쉬운 편",
-        "보완": "🔴 보완", "판정 불가": "⚪ 판정 불가"}
-
-
 def _position(x: Finding) -> str:
-    v = x.verdict
-    if v == "판정 불가":
+    """같은 점수대에서의 위치. 색 표시와 어긋나지 않게, ⚪(판마다 흔들리는 폭을 넘지 못한 차이)는 '평균 수준'으로
+    적습니다(전에는 ⚪인데 '상위 약 35%'라고 나와 같은 글의 🟢 '상위 약 35%'와 뜻이 엇갈렸음)."""
+    if x.verdict == "판정 불가":
         return f"판정 불가({MIN_GAMES}판 미만)"
-    return "평균 수준" if v == "비슷" else _standing(x)
+    return "평균 수준" if x.verdict == "비슷" or abs(x.z or 0.0) < Z_FLAG else _standing(x)
 
 
-def _finding_lines(x: Finding, order: int | None = None) -> list[str]:
-    """답에 그대로 옮길 한 줄: '🟢 초반 성장(8분까지 번 크레딧) 595 · 평균 538 → 상위 약 15% · 영향 큼'."""
-    f = x.factor
-    mark = MARK[x.verdict].split()[0]
+def _signed(x: float) -> str:
+    """반올림하면 0인 값에 부호가 붙지 않게(-0, +0)."""
+    return "0" if round(x) == 0 else f"{x:+.0f}"
+
+
+def _effect(x: Finding) -> str:
+    """요인의 무게를 말로. 랭크는 상·하위 25%의 판당 RP 차이, 일반 게임은 평균 등수 차이로 큼/보통/작음."""
+    if x.imp is None:
+        return "자료 없음"
+    if x.imp.rp_gap is not None:
+        return f"영향 {abs(x.imp.rp_gap):.0f} RP"
+    gap = abs(x.imp.gap)
+    return "영향 큼" if gap >= EFFECT_BIG else "영향 보통" if gap >= EFFECT_MID else "영향 작음"
+
+
+def _factor_line(x: Finding, order: int | None = None, *, detail: bool = False) -> str:
+    """'1. 🟢 12분 팀 킬 **6.3** (5.0) · 상위 약 20% · 영향 63 RP'."""
     head = f"{order}. " if order else "- "
-    lines = [f"{head}{mark} {f.label} {x.fmt(x.mine)} · 평균 {x.fmt(x.base)} → {_position(x)} · 영향 {_effect(x)}"
-             f" ({x.games}판, {'높을수록' if f.higher_better else '낮을수록'} 좋음)"]
-    if x.imp is not None and order == 1:   # 근거는 영향이 가장 큰 요인에만(답에서 한 문장으로 씀)
-        worse, better = (x.imp.lo_rank, x.imp.hi_rank) if f.higher_better else (x.imp.hi_rank, x.imp.lo_rank)
-        t3w, t3b = (x.imp.lo_top3, x.imp.hi_top3) if f.higher_better else (x.imp.hi_top3, x.imp.lo_top3)
-        kind = f"{f.min_minute}분 이상 산 판끼리 비교" if f.min_minute else "생존 시간이 같은 판끼리 비교"
-        lines.append(f"   근거: 이 값이 좋은 쪽 25%는 TOP3에 {t3b:.0%} 들었고(평균 {better:.1f}등), 나쁜 쪽 25%는 "
-                     f"{t3w:.0%}(평균 {worse:.1f}등) · {kind}")
+    name = x.factor.label if detail else (x.factor.short or x.factor.label)
+    line = f"{head}{MARK[x.verdict]} {name} **{x.fmt(x.mine)}** ({x.fmt(x.base)}) · {_position(x)} · {_effect(x)}"
+    if detail:
+        line += f" ({x.games}판, {'높을수록' if x.factor.higher_better else '낮을수록'} 좋음)"
+    return line
+
+
+# --- RP 구조 -----------------------------------------------------------------
+@dataclass
+class Structure:
+    """판당 RP를 생존 점수, 처치 점수, 입장료로 나눈 값과 같은 점수대 평균."""
+
+    games: int
+    surv: float
+    kill: float
+    entry: float            # 음수
+    net: float              # 실제 순변화(승급·강등 보정, 갬빗 포함)
+    base_surv: float
+    base_kill: float
+    base_net: float | None
+    tk: float
+    base_tk: float | None
+    se_total: float | None  # 번 점수(생존 + 처치)의 표준오차
+    swing: float | None     # 판별 RP 표준편차 ÷ 같은 점수대 표준편차
+    low_games: int          # 하위권(6등 이하) 판 수
+    low_rp: int             # 그 판들의 RP 합
+    firsts: int
+    elim: float             # 판당 제거(팀)
+    down: float             # 판당 빈사(팀, 전멸 방지 기간 뒤)
+    down_early: float       # 판당 빈사(팀, 전멸 방지 기간)
+    low_elim: float = 0.0   # 하위권 판의 판당 제거·빈사
+    low_down: float = 0.0
+    low_down_early: float = 0.0
+
+    @property
+    def total(self) -> float:
+        return self.surv + self.kill
+
+    @property
+    def base_total(self) -> float:
+        return self.base_surv + self.base_kill
+
+    @property
+    def share(self) -> float:
+        return self.kill / self.total if self.total > 0 else 0.0
+
+    @property
+    def base_share(self) -> float:
+        return self.base_kill / self.base_total if self.base_total > 0 else 0.0
+
+
+def structure(grid: Grid, matches: list[MatchRecord]) -> Structure | None:
+    rows = [m for m in matches if m.raw and m.raw.get("mmrGainInGame") is not None and m.mmr_gain is not None]
+    base_surv = grid.mean("surv_pts", None, ALL_MINUTES, MIN_BASE)
+    base_kill = grid.mean("kill_pts", None, ALL_MINUTES, MIN_BASE)
+    if len(rows) < MIN_GAMES or base_surv is None or base_kill is None:
+        return None
+    n = len(rows)
+    surv = [float(survival_points(m.rank)) for m in rows]
+    earned = [float(m.raw["mmrGainInGame"]) for m in rows]
+    gains = [float(m.mmr_gain) for m in rows]
+    base_net = grid.mean("rp_net", None, ALL_MINUTES, MIN_BASE)
+    base_sq = grid.mean("rp_sq", None, ALL_MINUTES, MIN_BASE)
+    swing = None
+    if n >= SWING_MIN_GAMES and base_net is not None and base_sq is not None and base_sq > base_net ** 2:
+        mean = _mean(gains)
+        mine_sd = math.sqrt(sum((g - mean) ** 2 for g in gains) / (n - 1))
+        swing = mine_sd / math.sqrt(base_sq - base_net ** 2)
+    low = [m for m in rows if m.rank >= LOW_RANK]
+
+    def per_game(key: str, ms: list[MatchRecord]) -> float:
+        return sum(m.raw.get(key) or 0 for m in ms) / len(ms) if ms else 0.0
+
+    return Structure(
+        games=n, surv=_mean(surv), kill=_mean(earned) - _mean(surv),
+        entry=_mean([float(m.raw.get("mmrLossEntryCost") or 0) for m in rows]), net=_mean(gains),
+        base_surv=base_surv, base_kill=base_kill, base_net=base_net,
+        tk=_mean([float(m.team_kills) for m in rows]), base_tk=grid.mean("tk", None, ALL_MINUTES, MIN_BASE),
+        se_total=_se(earned), swing=swing, low_games=len(low), low_rp=int(sum(m.mmr_gain for m in low)),
+        firsts=sum(1 for m in rows if m.rank == 1),
+        elim=per_game("teamElimination", rows), down=per_game("teamDownCanEliminate", rows),
+        down_early=per_game("teamDownCanNotEliminate", rows), low_elim=per_game("teamElimination", low),
+        low_down=per_game("teamDownCanEliminate", low), low_down_early=per_game("teamDownCanNotEliminate", low))
+
+
+SURV_GAP, KILL_GAP = 1.5, 4.0     # 생존·처치 점수가 같은 점수대와 이만큼 다르면 '높다·낮다'로 침(판당 점수)
+NET_FLAT = 5.0                    # 판당 순변화가 이 안이면 '제자리'
+BOTH = "생존 점수와 처치 점수 모두"
+
+
+def _verdict(s: Structure) -> str:
+    """한 줄 요약: 어디서 벌고 어디서 새서 RP가 어떻게 되고 있는지.
+    까닭과 결과의 방향이 같으면 '~해서', 어긋나면 '~하지만'으로 잇습니다(입장료가 싼 낮은 티어는 점수를 평균보다
+    적게 벌어도 RP가 오르고, 입장료가 비싼 높은 티어는 평균만큼 벌어도 내려갈 수 있음)."""
+    surv, kill = s.surv - s.base_surv, s.kill - s.base_kill
+    # (까닭의 방향, '~해서' 꼴, '~하지만' 꼴)
+    if surv <= -SURV_GAP and kill <= -KILL_GAP:
+        cause = (-1, f"{BOTH} 같은 점수대보다 낮아", f"{BOTH} 같은 점수대보다 낮지만")
+    elif surv <= -SURV_GAP:
+        head = "킬은 내는데 " if s.tk >= (s.base_tk or 0) else ""
+        cause = (-1, f"{head}하위권 마감이 잦아", f"{head}하위권 마감이 잦지만")
+    elif kill <= -KILL_GAP:
+        head = "등수는 지키는데 " if surv >= SURV_GAP else ""
+        cause = (-1, f"{head}처치 점수가 부족해", f"{head}처치 점수가 부족하지만")
+    elif surv >= SURV_GAP and kill >= KILL_GAP:
+        cause = (1, f"{BOTH} 같은 점수대보다 높아", f"{BOTH} 같은 점수대보다 높지만")
+    elif kill >= KILL_GAP:
+        cause = (1, "처치 점수를 같은 점수대보다 많이 벌어", "처치 점수를 같은 점수대보다 많이 벌지만")
+    elif surv >= SURV_GAP:
+        cause = (1, "등수를 같은 점수대보다 잘 지켜", "등수를 같은 점수대보다 잘 지키지만")
+    else:
+        cause = (0, f"{BOTH} 같은 점수대 평균 수준이라", f"{BOTH} 같은 점수대 평균 수준이고")
+    way = 1 if s.net >= NET_FLAT else -1 if s.net <= -NET_FLAT else 0
+    result = {1: "오르는 중", -1: "내려가는 중", 0: "제자리"}[way]
+    side, because, though = cause
+    # 나쁜 까닭에 제자리("하위권 마감이 잦아 RP가 제자리")는 그대로 이어지고, 좋은 까닭에 제자리는 어긋남
+    if side == way or (side < 0 and way == 0):
+        return f"{because} RP가 {result}"
+    return f"{though} RP는 {result}"
+
+
+def _arrow(mine: float, base: float, tolerance: float) -> str:
+    return " ▲" if mine - base > tolerance else " ▼" if base - mine > tolerance else ""
+
+
+def _rp_lines(s: Structure) -> list[str]:
+    lines = ["**💰 RP가 벌리는 곳, 새는 곳** (판당 · 괄호는 같은 점수대 평균)",
+             f"- 생존 점수 **{_signed(s.surv)}** ({_signed(s.base_surv)}){_arrow(s.surv, s.base_surv, SURV_GAP)}"]
+    kill = f"- 처치 점수 **{_signed(s.kill)}** ({_signed(s.base_kill)}){_arrow(s.kill, s.base_kill, KILL_GAP)}"
+    worth = base_worth = None
+    if s.tk > 0 and s.base_tk:
+        worth, base_worth = s.kill / s.tk, s.base_kill / s.base_tk
+        kill += f" = 팀 킬 {s.tk:.1f}회 × {worth:.1f}점 (평균 {s.base_tk:.1f}회 × {base_worth:.1f}점)"
+    lines.append(kill)
+    net = f"- 입장료 **{_signed(s.entry)}** → 순 **{_signed(s.net)}**"
+    if s.base_net is not None:
+        net += f" ({_signed(s.base_net)})"
+    bonus = s.net - (s.surv + s.kill + s.entry)
+    if abs(bonus) >= 2:
+        net += f" · 승급·강등·갬빗 보정 {_signed(bonus)} 포함"
+    lines.append(net)
+    if worth is not None and s.tk >= s.base_tk and worth <= base_worth * 0.93:
+        lines.append("- 킬은 평균보다 많은데 끝 등수가 낮아 킬 한 번의 값이 깎여요")
+    elif worth is not None and s.tk <= s.base_tk * 0.93 and worth >= base_worth * 1.05:
+        lines.append("- 킬은 평균보다 적지만 끝 등수가 높아 킬 한 번의 값이 커요")
+    if s.low_games >= 3 and s.low_rp < 0:
+        lines.append(f"- {LOW_RANK}~8등 {s.low_games}판에서만 **{s.low_rp:+,} RP**")
     return lines
 
 
-def _short(x: Finding) -> str:
-    return _finding_lines(x)[0]
+# --- 플레이스타일 --------------------------------------------------------------
+@dataclass
+class Style:
+    name: str                       # '킬로 버는 교전형'
+    source: str                     # 킬형 / 순위형 / 균형형
+    swing: str | None               # 기복 큼 / 꾸준함 / None
+    tags: list[str] = field(default_factory=list)
 
 
-def _rank_spread(matches: list[MatchRecord]) -> str:
-    groups = [("1~3등", lambda r: r <= 3), ("4등", lambda r: r == 4), ("5~6등", lambda r: 5 <= r <= 6),
-              ("7~8등", lambda r: r >= 7)]
-    return ", ".join(f"{name} {sum(1 for m in matches if ok(m.rank))}판" for name, ok in groups)
+STYLE_NAMES = {
+    ("킬형", 1): "킬로 크게 버는 교전형", ("킬형", 0): "킬로 버는 교전형",
+    ("킬형", -1): "킬은 내지만 덜 버는 교전형",
+    ("순위형", 1): "등수로 크게 버는 운영형", ("순위형", 0): "등수로 버는 운영형",
+    ("순위형", -1): "버티지만 덜 버는 운영형",
+    ("균형형", 1): "고르게 잘 버는 올라운더", ("균형형", 0): "고른 균형형",
+    ("균형형", -1): "고르게 덜 버는 성장형",
+}
 
 
-def _phase_lines(grid: Grid, matches: list[MatchRecord]) -> list[str]:
+def _ratio(grid: Grid, top: str, bottom: str, character: int | None, minutes: range) -> float | None:
+    n, total = grid.total(bottom, character, minutes)
+    if n < MIN_BASE or total <= 0:
+        return None
+    return grid.total(top, character, minutes)[1] / total
+
+
+def _share_flag(mine: float, base: float, trials: float, floor: float) -> int:
+    """비율 차이가 뚜렷한지(+1/0/-1). 킬은 서로 독립이 아니라 흔들리는 폭을 1.5배로 넉넉히 잡습니다."""
+    se = 1.5 * math.sqrt(max(base * (1 - base), 1e-9) / max(trials, 1.0))
+    gap = mine - base
+    return 0 if abs(gap) < max(floor, NOISE_Z * se) else (1 if gap > 0 else -1)
+
+
+def _timing_line(grid: Grid, matches: list[MatchRecord]) -> str | None:
+    """교전 시점: 팀 킬 중 8분 전에 나온 비중(8분을 넘긴 판만)."""
+    ms = [m for m in matches if m.raw and _tb(m) >= CP8 and m.raw.get("totalTKPerMin") is not None and m.team_kills]
+    base = _ratio(grid, "tk_8m", "tk_8m_of", None, range(CP8, 60))
+    total = sum(m.team_kills for m in ms)
+    if len(ms) < MIN_GAMES or base is None or not total:
+        return None
+    mine = min(1.0, sum(_tk_at(m.raw["totalTKPerMin"], 8) for m in ms) / total)
+    flag = _share_flag(mine, base, total, 0.06)
+    label = "초반형" if flag > 0 else "후반형" if flag < 0 else "평균 수준"
+    return f"교전 시점: **{label}** · 팀 킬의 {mine:.0%}가 8분 전 (평균 {base:.0%})"
+
+
+def _involvement(grid: Grid, matches: list[MatchRecord]) -> tuple[float, float, float] | None:
+    """(내 킬 관여율, 같은 실험체 평균, 팀 킬 합). 평균은 내가 한 실험체 구성에 맞춰 섞습니다."""
+    ms = [m for m in matches if m.team_kills]
+    total = sum(m.team_kills for m in ms)
+    if len(ms) < MIN_GAMES or not total:
+        return None
+    overall = _ratio(grid, "ka", "tk_ka", None, ALL_MINUTES)
+    weighted = 0.0
+    for m in ms:
+        r = _ratio(grid, "ka", "tk_ka", m.character_code, ALL_MINUTES) or overall
+        if r is None:
+            return None
+        weighted += r * m.team_kills
+    return sum(m.kills + m.assists for m in ms) / total, weighted / total, float(total)
+
+
+def _involvement_line(grid: Grid, matches: list[MatchRecord]) -> str | None:
+    inv = _involvement(grid, matches)
+    if inv is None:
+        return None
+    mine, base, total = inv
+    flag = _share_flag(mine, base, total, 0.05)
+    label = "높음" if flag > 0 else "낮음" if flag < 0 else "평균 수준"
+    return f"킬 관여: **{label}** · 팀 킬의 {mine:.0%}에 관여 (같은 실험체 평균 {base:.0%})"
+
+
+def _growth_line(findings: list[Finding]) -> str | None:
+    """사냥으로 크는지: 같은 생존 시간끼리 견준 분당 사냥 크레딧. 뚜렷할 때만."""
+    x = next((f for f in findings if f.factor.key == "animal_pm"), None)
+    if x is None or not x.listed or not x.clear:
+        return None
+    label = "사냥 많음" if x.z > 0 else "사냥 적음"
+    return f"성장: **{label}** · 분당 사냥 크레딧 {x.fmt(x.mine)} (평균 {x.fmt(x.base)})"
+
+
+def play_style(s: Structure, grid: Grid, matches: list[MatchRecord], findings: list[Finding]) -> Style:
+    gap = s.share - s.base_share
+    need = SHARE_GAP * max(1.0, math.sqrt(40 / s.games))     # 판수가 적으면 더 큰 차이를 요구
+    source = "킬형" if gap >= need else "순위형" if gap <= -need else "균형형"
+    diff = s.total - s.base_total
+    big = abs(diff) >= LEVEL_GAP * s.base_total and (s.se_total is None or abs(diff) > TREND_Z * s.se_total)
+    level = (1 if diff > 0 else -1) if big else 0
+    swing = None
+    lines = [f"점수 출처: **{source}** · 번 점수의 {s.share:.0%}가 처치 점수 (평균 {s.base_share:.0%})"]
+    if s.swing is not None:
+        swing = "기복 큼" if s.swing >= SWING_HIGH else "꾸준함" if s.swing <= SWING_LOW else None
+        lines.append(f"기복: **{swing or '보통'}** · 판별 RP 흔들림이 같은 점수대의 {s.swing:.1f}배")
+    lines += [t for t in (_timing_line(grid, matches), _involvement_line(grid, matches), _growth_line(findings)) if t]
+    return Style(STYLE_NAMES[(source, level)], source, swing, lines)
+
+
+# --- 올리는 방법 ----------------------------------------------------------------
+def _rank_up_gain(s: Structure, to_rank: int = 4) -> float | None:
+    """하위권 한 판을 같은 처치 수로 to_rank등에서 끝냈을 때 더 받는 점수(7~8등 기준, 공식 표로 계산)."""
+    if not s.low_games:
+        return None
+    gain = SURVIVAL_POINTS[to_rank] - SURVIVAL_POINTS[7]
+    gain += s.low_elim * (ELIMINATION_POINTS[to_rank] - ELIMINATION_POINTS[7])
+    gain += s.low_down * (DOWN_POINTS[to_rank] - DOWN_POINTS[7])
+    gain += s.low_down_early * (DOWN_POINTS_EARLY[to_rank] - DOWN_POINTS_EARLY[7])
+    return gain
+
+
+def _character_tip(fits: list[CharacterFit]) -> str | None:
+    """안 맞는 실험체를 많이 하고 있고, 성적이 더 좋은 실험체가 있을 때."""
+    played = [c for c in fits if c.games >= FIT_MIN_GAMES and c.rp_sum is not None]
+    bad = next((c for c in played if c.fit == "안 맞음"), None)
+    good = max((c for c in played if c.fit != "안 맞음"), key=lambda c: c.rp_sum / c.games, default=None)
+    if bad is None or good is None or good.rp_sum / good.games - bad.rp_sum / bad.games < 10:
+        return None
+    return (f"{bad.name}(판당 {_signed(bad.rp_sum / bad.games)})보다 {good.name}(판당 "
+            f"{_signed(good.rp_sum / good.games)}) 성적이 좋아요. 점수를 올릴 때는 {good.name} 비중을 늘려 보세요")
+
+
+def _tips(s: Structure | None, weak: list[Finding], strong: list[Finding], fits: list[CharacterFit]) -> list[str]:
+    tips = []
+    if s is not None:
+        surv_gap, kill_gap = s.surv - s.base_surv, s.kill - s.base_kill
+        gain = _rank_up_gain(s)
+        # 생존 쪽이 더 아쉬운지: 생존 점수는 처치 점수보다 단위가 작아(평균 14 대 48) 3배로 견줍니다
+        if surv_gap <= -SURV_GAP and surv_gap * 3 <= kill_gap and gain:
+            tips.append(f"하위권으로 끝나는 판부터 줄이세요. 지금 10판 중 {s.low_games * 10 / s.games:.1f}판이 "
+                        f"{LOW_RANK}등 이하예요(로비 평균 {LOBBY_LOW * 10:.1f}판). 7~8등 한 판을 같은 킬로 4등에서 "
+                        f"끝내면 약 +{gain:.0f} RP")
+        elif kill_gap <= -KILL_GAP:
+            tips.append(f"처치 점수가 같은 점수대보다 판당 {-kill_gap:.0f}점 적어요. 번 점수의 {s.base_share:.0%}가 "
+                        "처치에서 나오니, 이기는 교전에 더 합류하는 쪽이 이득이에요")
+    for x in weak:
+        if len(tips) >= 3:
+            break
+        if x.factor.tip:
+            tips.append(f"{x.factor.short or x.factor.label}: {x.factor.tip}")
+    pick = _character_tip(fits)
+    if pick and len(tips) < 3:
+        tips.append(pick)
+    if not tips:
+        best = ", ".join(x.factor.short or x.factor.label for x in strong[:2])
+        tips.append("뚜렷하게 뒤처지는 요인이 없어요." + (f" 강점({best})을 그대로 살리세요" if best else ""))
+    return tips
+
+
+# --- 탈락 시점, 사망 기록 --------------------------------------------------------
+def _phases(grid: Grid, matches: list[MatchRecord]) -> list[tuple[str, int, int, float, float]]:
+    """(구간, 내 판수, 전체 판수, 기준 비율, z). 1등·탈출을 뺀 판이 언제 끝났나."""
     out_games = [m for m in matches if m.rank > 1 and (m.raw or {}).get("escapeState") != 3]
-    total = grid.count("_out", range(0, 99))
+    total = grid.count("_out", ALL_MINUTES)
     if not out_games or not total:
         return []
-    lines = [f"[탈락 시점] 1등·탈출을 뺀 {len(out_games)}판이 언제 끝났나 (괄호는 같은 점수대 비율)"]
+    n = len(out_games)
+    rows = []
     for name, lo, hi in PHASES:
         mine = sum(1 for m in out_games if lo <= _tb(m) < hi)
         base = grid.count("_out", range(lo, hi)) / total
-        n = len(out_games)
         z = (mine - n * base) / math.sqrt(n * base * (1 - base)) if 0 < base < 1 else 0.0
+        rows.append((name, mine, n, base, z))
+    return rows
+
+
+def _phase_lines(phases: list[tuple[str, int, int, float, float]]) -> list[str]:
+    if not phases:
+        return []
+    lines = [f"[탈락 시점] 1등·탈출을 뺀 {phases[0][2]}판이 언제 끝났나 (괄호는 같은 점수대 비율)"]
+    for name, mine, n, base, z in phases:
         note = (" ← 기준보다 뚜렷이 많음" if z > NOISE_Z else " ← 기준보다 많은 편" if z > TREND_Z
                 else " ← 기준보다 뚜렷이 적음" if z < -NOISE_Z else "")
         lines.append(f"- {name}: {mine}판({mine / n:.0%}, 기준 {base:.0%}){note}")
-    lines.append("  (표시가 없는 구간은 기준과 비슷한 것으로 봅니다)")
-    return lines
-
-
-def _rp_lines(db: Database, matches: list[MatchRecord]) -> list[str]:
-    """RP는 입장료까지 뺀 순변화만 보여 줍니다(오른 판과 내린 판을 나눠서)."""
-    gains = [m.raw["mmrGain"] for m in matches if m.raw and m.raw.get("mmrGain") is not None]
-    if not gains:
-        return []
-    n = len(gains)
-    up = [g for g in gains if g > 0]
-    down = [g for g in gains if g < 0]
-    parts = [f"오른 판 {len(up)}판(평균 {sum(up) / len(up):+.0f})" if up else "오른 판 0판",
-             f"내린 판 {len(down)}판(평균 {sum(down) / len(down):+.0f})" if down else "내린 판 0판"]
-    if n - len(up) - len(down):
-        parts.append(f"그대로인 판 {n - len(up) - len(down)}판")
-    lines = ["[RP 변화]", f"- 최근 {n}판: 판당 평균 {sum(gains) / n:+.0f} · " + ", ".join(parts)]
-    table = rp_by_rank(db)
-    if table:
-        by = {r[0]: r for r in table}
-        parts = [f"{k}등 +{by[k][4]:.1f}" for k in (1, 2, 3, 4, 6, 8) if k in by]
-        plus = [f"{k}등 {by[k][5]:.0%}" for k in (3, 4, 5, 6) if k in by and by[k][5] is not None]
-        lines.append(f"- 팀 킬 1번의 RP 가치는 최종 등수에 따라 다름(실제 경기 {sum(r[1] for r in table):,}건): "
-                     + ", ".join(parts))
-        if plus:
-            lines.append("- 등수별 RP가 오른 판 비율(전체 점수대): " + ", ".join(plus))
     return lines
 
 
 class _Names:
-    def __init__(self, db: Database) -> None:
-        self.gd = GameData(db)
+    def __init__(self, db: Database, gd: GameData) -> None:
+        self.gd = gd
         self.by_english = {(r[1] or "").lower(): r[0] for r in db.execute("SELECT code, name_en FROM gd_character")}
 
     def character(self, english: str | None) -> str | None:
@@ -252,17 +569,26 @@ class _Names:
         return AREA_KO.get(int(place)) if place and str(place).isdigit() else None
 
 
-def _death_lines(db: Database, matches: list[MatchRecord]) -> list[str]:
-    names = _Names(db)
-    who, how, where = Counter(), Counter(), Counter()
-    zone = recorded = 0
+@dataclass
+class Deaths:
+    per_game: float
+    early: float
+    revive: float
+    who: Counter
+    where: Counter
+    zone: int
+
+
+def death_stats(db: Database, gd: GameData, matches: list[MatchRecord]) -> Deaths:
+    names = _Names(db, gd)
+    who, where = Counter(), Counter()
+    zone = 0
     for m in matches:
         g = m.raw or {}
         for suffix in ("", "2", "3"):
             killer = g.get(f"killer{suffix}")
             if not killer:
                 continue
-            recorded += 1
             if killer == "restrictedArea":
                 zone += 1
             elif killer == "player":
@@ -270,31 +596,55 @@ def _death_lines(db: Database, matches: list[MatchRecord]) -> list[str]:
                 weapon = WEAPON_ENUM_KO.get(g.get(f"killerWeapon{suffix}") or "", "")
                 if name:
                     who[f"{name}({weapon})" if weapon else name] += 1
-                cause = g.get(f"causeOfDeath{suffix}") or ""
-                how["기본 공격" if cause == "basicAttack" else cause or "원인 기록 없음"] += 1
             area = names.area(g.get(f"placeOfDeath{suffix}"))
             if area:
                 where[area] += 1
     with_raw = [m for m in matches if m.raw]
     n = len(with_raw) or 1
-    deaths = sum(m.deaths for m in with_raw) / n
-    revive = sum((m.raw.get("creditRevivalCount") or 0) + (m.raw.get("resurrectionKitUsageCount") or 0)
-                 for m in with_raw) / n
-    early = sum(f.value(m.raw) or 0 for m in with_raw for f in FACTORS if f.key == "early_deaths") / n
-    lines = ["[사망 기록]",
-             f"- 판당 데스 {deaths:.1f} = 자동 부활 구간(추정) {early:.1f} + 부활한 뒤 다시 뛴 데스 {revive:.1f} + "
-             f"마지막 데스 {max(0.0, deaths - early - revive):.1f}"]
-    if recorded:
-        def top(c: Counter, k: int = 4) -> str:
-            return ", ".join(f"{name} {cnt}" for name, cnt in c.most_common(k))
+    early_factor = next(f for f in FACTORS if f.key == "early_deaths")
+    return Deaths(
+        per_game=sum(m.deaths for m in with_raw) / n,
+        early=sum(early_factor.value(m.raw) or 0 for m in with_raw) / n,
+        revive=sum((m.raw.get("creditRevivalCount") or 0) + (m.raw.get("resurrectionKitUsageCount") or 0)
+                   for m in with_raw) / n,
+        who=who, where=where, zone=zone)
 
-        if who:
-            lines.append(f"- 나를 처치한 실험체(최대 판당 3건 기록): {top(who)}")
-        if where:
-            lines.append(f"- 사망 지역: {top(where)}")
-        if zone:
-            lines.append(f"- 금지 구역 사망 {zone}건")
+
+def _death_lines(d: Deaths) -> list[str]:
+    lines = ["[사망 기록]",
+             f"- 판당 데스 {d.per_game:.1f} = 자동 부활 구간(추정) {d.early:.1f}"
+             f" + 부활한 뒤 다시 뛴 데스 {d.revive:.1f}"
+             f" + 마지막 데스 {max(0.0, d.per_game - d.early - d.revive):.1f}"]
+
+    def top(c: Counter, k: int = 4) -> str:
+        return ", ".join(f"{name} {cnt}" for name, cnt in c.most_common(k))
+
+    if d.who:
+        lines.append(f"- 나를 처치한 실험체(최대 판당 3건 기록): {top(d.who)}")
+    if d.where:
+        lines.append(f"- 사망 지역: {top(d.where)}")
+    if d.zone:
+        lines.append(f"- 금지 구역 사망 {d.zone}건")
     return lines
+
+
+def _death_brief(d: Deaths, phases: list[tuple[str, int, int, float, float]], findings: list[Finding]) -> str:
+    early = next((x for x in findings if x.factor.key == "early_deaths"), None)
+    base = f", 평균 {early.base:.1f}" if early is not None else ""
+    parts = [f"판당 데스 {d.per_game:.1f}(그중 8분 전 {d.early:.1f}{base})"]
+    if d.who:
+        name, cnt = d.who.most_common(1)[0]
+        if cnt >= 3:
+            parts.append(f"자주 잡힌 상대 {name} {cnt}번")
+    if d.where:
+        name, cnt = d.where.most_common(1)[0]
+        if cnt >= 3:
+            parts.append(f"자주 죽는 곳 {name} {cnt}번")
+    for name, mine, n, base, z in phases:
+        if z > TREND_Z:
+            parts.append(f"{name} 탈락 {mine / n:.0%}(평균 {base:.0%})")
+            break
+    return " · ".join(parts)
 
 
 def _contrast_lines(matches: list[MatchRecord]) -> list[str]:
@@ -311,66 +661,112 @@ def _contrast_lines(matches: list[MatchRecord]) -> list[str]:
         b = [v for v in (f.value(m.raw) for m in bad) if v is not None]
         if len(a) < 4 or len(b) < 4:
             continue
-        ma, mb = sum(a) / len(a), sum(b) / len(b)
-        se = math.sqrt(sum((v - ma) ** 2 for v in a) / (len(a) - 1) / len(a)
-                       + sum((v - mb) ** 2 for v in b) / (len(b) - 1) / len(b))
-        gap = abs(ma - mb)
-        if gap > TREND_Z * se:   # 판마다 흔들리는 폭 안의 차이는 보여 주지 않음
-            lines.append(f"- {f.label}: {ma:,.{f.digits}f} vs {mb:,.{f.digits}f}")
+        se_a, se_b = _se(a), _se(b)
+        if abs(_mean(a) - _mean(b)) > TREND_Z * math.sqrt(se_a ** 2 + se_b ** 2):   # 흔들리는 폭 안의 차이는 뺌
+            lines.append(f"- {f.label}: {_mean(a):,.{f.digits}f} vs {_mean(b):,.{f.digits}f}")
     return lines if len(lines) > 1 else []
 
 
-def diagnose(db: Database, report: PlayerReport, mode: str = "랭크") -> str | None:
-    """진단 글. 비교 기준이나 중요도 자료가 아직 부족하면 None(부르는 쪽이 예전 분석으로 대신)."""
+# --- 글 만들기 ------------------------------------------------------------------
+def _pick_factors(main: list[Finding]) -> list[Finding]:
+    """리포트에 실을 요인: 무게 순서 그대로, 표시가 붙은 것은 모두, 나머지는 REPORT_FACTORS줄을 채울 만큼만."""
+    shown: list[Finding] = []
+    for x in main:
+        if x.listed or len(shown) < REPORT_FACTORS:
+            shown.append(x)
+    return shown
+
+
+def _header(report: PlayerReport, matches: list[MatchRecord], mode: str, s: Structure | None,
+            style: Style | None) -> list[str]:
+    season = report.season
+    n = len(matches)
+    where = f" · {season.tier} ({season.mmr:,} RP)" if mode == "랭크" and season.mmr is not None else ""
+    lines = [f"**{report.nickname} · {mode} 최근 {n}판{where}**"]
+    avg = _mean([float(m.rank) for m in matches])
+    top3 = sum(1 for m in matches if m.rank <= 3) / n
+    wins = sum(1 for m in matches if m.rank == 1)
+    if s is not None:
+        lines.append(f"**🧭 {_verdict(s)}** (1등 {wins}번 · {LOW_RANK}등 이하 {s.low_games}번)")
+    rp = f"RP **{sum(m.mmr_gain or 0 for m in matches):+,}** (판당 {_signed(s.net)}) · " if s is not None else ""
+    numbers = f"{rp}평균 **{avg:.1f}등** · TOP3 **{top3:.0%}** · 1등 **{wins / n:.0%}**"
+    if mode == "랭크" and season.ranked_games:
+        numbers += f" (시즌 {season.ranked_games:,}판 · 평균 {season.avg_rank:.1f}등 · TOP3 {season.top3_rate:.0%})"
+    lines.append(numbers)
+    t = trend(matches)
+    if t and t[0] != "비슷하게 유지":
+        icon = "📈" if t[0] == "좋아지는 중" else "📉"
+        lines.append(f"{icon} {t[0]}: 최근 {t[1]}판 평균 {t[2]:.1f}등 ← 그 전 {t[3]}판 {t[4]:.1f}등")
+    return lines
+
+
+def diagnose(db: Database, report: PlayerReport, mode: str = "랭크") -> Diagnosis | None:
+    """분석 글. 비교 기준이나 중요도 자료가 아직 부족하면 None(부르는 쪽이 예전 분석으로 대신)."""
     matches = [m for m in report.matches if m.raw and m.play_seconds >= MIN_SECONDS]
     if len(matches) < MIN_GAMES:
         return None
-    s = report.season
-    rp = s.mmr if mode == "랭크" else None
+    season = report.season
+    rp = season.mmr if mode == "랭크" else None
     band, patch, imps = importance(db, rp)
     grid = baseline_grid(db, rp)
-    population = grid.count("_all", range(0, 99))
+    population = grid.count("_all", ALL_MINUTES)
     if not imps or population < MIN_POPULATION:
         return None
-    findings = evaluate(grid, imps, matches)
-    main = sorted((x for x in findings if not x.reference), key=lambda x: -abs(x.imp.gap))
-    refs = [x for x in findings if x.reference]
-    mode_name = f"{mode} 게임"
-    rp_text = f", RP {s.mmr:,}{f' ({s.tier})' if s.tier else ''}" if rp is not None else ""
-    n = len(matches)
-    out = [f"{report.nickname} 플레이 진단 ({mode_name}, 이번 시즌 최근 {n}판{rp_text})", "[성적]"]
-    if mode == "랭크" and s.ranked_games:
-        out.append(f"- 이번 시즌 랭크 전체(게임사 집계): {s.ranked_games:,}판, 평균 등수 {s.avg_rank:.1f}, "
-                   f"TOP3 {s.top3_rate:.0%}, 승률 {s.win_rate:.0%}")
-    chars = Counter(m.character for m in matches).most_common(3)
-    out.append(f"- 최근 {n}판: 평균 등수 {sum(m.rank for m in matches) / n:.1f} · {_rank_spread(matches)}")
-    out.append(f"- 주로 한 실험체: {', '.join(f'{c} {k}판' for c, k in chars)}")
-    out += involvement_line(db, matches, patch, rp)
-    out += trend_lines(matches)
     gd = GameData(db)
-    out += character_lines(db, gd, matches, patch, rp)
-    out += build_lines(db, gd, matches, patch, rp)
-    out += _phase_lines(grid, matches)
+    n = len(matches)
+    findings = evaluate(grid, imps, matches)
+    main = sorted((x for x in findings if not x.reference), key=lambda x: -x.weight)
+    refs = [x for x in findings if x.reference]
+    weak = sorted((x for x in main if x.listed and x.z < 0), key=lambda x: (not x.clear, -x.weight))
+    strong = sorted((x for x in main if x.listed and x.z > 0), key=lambda x: (not x.clear, -x.weight))
+    s = structure(grid, matches) if mode == "랭크" else None
+    style = play_style(s, grid, matches, findings) if s is not None else None
+    fits = character_fits(db, gd, matches, patch, rp)
+    main_char, build_detail, build_changes = build_review(db, gd, matches, patch, rp)
+    deaths = death_stats(db, gd, matches)
+    phases = _phases(grid, matches)
     scope = f"RP {max(0, rp - 1000):,}~{rp + 1000:,}" if rp is not None else "모든"
-    out.append(f"[등수 영향이 큰 순서] 근거: {patch} 패치 {mode_name} 실제 경기. "
-               f"등수 영향은 '{band}' 구간에서 잰 값(큼 > 보통 > 작음), "
-               f"비교 평균은 {scope} 구간 참가 기록 {population:,}건"
-               f"(같은 실험체 표본이 {MIN_BASE}건 넘으면 같은 실험체끼리)")
-    for i, x in enumerate(main, 1):
-        out += _finding_lines(x, i)
+    unit = "RP 영향이 큰 순서" if s is not None else "등수 영향이 큰 순서"
+
+    out = _header(report, matches, mode, s, style)
+    if s is not None:
+        out += ["", *_rp_lines(s)]
+    if style is not None:
+        out += ["", f"**🎭 플레이스타일: {style.name}**", *(f"- {t}" for t in style.tags)]
+    shown = _pick_factors(main)
+    if shown:
+        out += ["", f"**📊 {unit}로 본 내 위치** (괄호는 같은 점수대 평균)"]
+        out += [_factor_line(x, i) for i, x in enumerate(shown, 1)]
+        if s is not None:
+            out.append("영향 = 같은 점수대에서 그 지표가 좋은 25%와 나쁜 25%가 한 판에 버는 RP 차이")
+        out.append(LEGEND)
+    out += ["", "**🎯 RP 올리려면**" if s is not None else "**🎯 먼저 해 볼 것**"]
+    out += [f"- {t}" for t in _tips(s, weak, strong, fits)]
+    out.append("")
+    brief = character_brief(fits)
+    if brief:
+        out.append("**🎮 실험체** " + " / ".join(brief))
+    if main_char:
+        out.append(f"**🛠 빌드({main_char})** "
+                   + (" / ".join(build_changes) if build_changes else "지금 빌드가 같은 점수대 정석이에요"))
+    out.append(f"**💀 죽는 패턴** {_death_brief(deaths, phases, findings)}")
+    footer = f"📌 {mode} · 이번 시즌 최근 {n}판 · 비교: {scope} 구간, {patch} 패치 경기"
+    out.append(footer)
+
+    detail = [f"{report.nickname} 플레이 분석 근거 자료 ({mode}, 이번 시즌 최근 {n}판)",
+              f"[요인 전체] {unit}. 중요도는 '{band}' 구간에서 잰 값, 비교 평균은 {scope} 구간 참가 기록 "
+              f"{population:,}건(같은 실험체 표본이 {MIN_BASE}건 넘으면 같은 실험체끼리)"]
+    detail += [_factor_line(x, i, detail=True) for i, x in enumerate(main, 1)]
     if refs:
-        out.append("[참고 지표: 생존 시간이 같은 판끼리는 등수와 관련 거의 없음. 강점·약점으로 말하지 않음]")
-        out += [f"- {x.factor.label}: {x.fmt(x.mine)} (평균 {x.fmt(x.base)})" for x in refs]
-    weak = sorted((x for x in main if x.listed and x.z < 0), key=lambda x: (not x.clear, x.impact))
-    strong = sorted((x for x in main if x.listed and x.z > 0), key=lambda x: (not x.clear, -x.impact))
-    out.append("[먼저 볼 것: 뚜렷한 것부터, 그 안에서는 등수 영향이 큰 순서]")
-    out += [_short(x) for x in weak] or ["- 없음(등수 영향이 있는 요인 중 평균보다 뒤처진 것이 없음)"]
-    out.append("[강점]")
-    out += [_short(x) for x in strong] or ["- 없음"]
-    out += _contrast_lines(matches)
-    out += _death_lines(db, matches)
-    if mode == "랭크":
-        out += _rp_lines(db, matches)
-    out.append("참고: 등수는 3인 1팀의 팀 순위입니다. 판수는 판정에 이미 반영했습니다.")
-    out.append(f"📌 기준: {mode_name} · 이번 시즌 최근 {n}판 · 비교 {scope} 구간, {patch} 패치 경기")
-    return "\n".join(out)
+        detail.append("[참고 지표: RP·등수와 관련이 약함. 강점·약점으로 말하지 않음]")
+        detail += [f"- {x.factor.label}: {x.fmt(x.mine)} (평균 {x.fmt(x.base)})" for x in refs]
+    inv = _involvement(grid, matches)
+    if inv:
+        detail.append(f"[킬 관여율] {inv[0]:.0%} · 같은 실험체 평균 {inv[1]:.0%}")
+    if s is not None:
+        detail.append(f"[처치 구성] 판당 팀 제거 {s.elim:.1f}회 · 빈사 {s.down:.1f}회 · 자동 부활 구간 빈사 "
+                      f"{s.down_early:.1f}회")
+    detail += trend_lines(matches) + character_lines(fits) + build_detail + _phase_lines(phases)
+    detail += _contrast_lines(matches) + _death_lines(deaths)
+    detail.append(footer)
+    return Diagnosis("\n".join(out), "\n".join(detail))

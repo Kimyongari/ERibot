@@ -1,19 +1,21 @@
 """도구 호출 루프 (Claude Messages API).
 
 질문 -> Claude가 도구 선택(tool_use) -> MCP 서버 실행 -> tool_result로 돌려줌 -> ... -> 최종 답변.
+도구가 완성된 글을 '그대로 전달' 표시와 함께 주면(플레이 분석 리포트) 모델이 다시 쓰지 않고 그 글이 답이 됩니다.
 Claude Haiku 5.5는 기본으로 생각(thinking)을 하므로, 도구를 부르는 동안에는 응답 블록(thinking 포함)을
 손대지 않고 그대로 대화에 다시 넣습니다. 도구 정의와 시스템 프롬프트는 캐시해서 같은 내용을 반복해 내지 않습니다.
 """
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from anthropic import AsyncAnthropic
 
 from erbot.agent.mcp_hub import McpHub
 from erbot.agent.prompts import build_system_prompt
+from erbot.common import DIRECT_PREFIX
 
 log = logging.getLogger(__name__)
 MAX_TOOL_RESULT_CHARS = 12_000
@@ -50,9 +52,11 @@ class Agent:
     def __init__(self, llm: AsyncAnthropic, model: str, hub: McpHub,
                  latest_patch: Callable[[], str | None], max_steps: int = 6,
                  allowed_tools: set[str] | None = None, effort: str = "medium",
-                 question_hint: Callable[[str], str | None] | None = None) -> None:
+                 question_hint: Callable[[str], Awaitable[str | None]] | None = None,
+                 game_facts: Callable[[], str | None] | None = None) -> None:
         self.llm = llm
-        self.question_hint = question_hint   # 질문 속 실험체·장비·특성 이름을 알려 주는 한 줄(없으면 None)
+        self.game_facts = game_facts         # 게임 데이터에서 만든 한 문장(실험체 수와 최신 실험체, 없으면 None)
+        self.question_hint = question_hint   # 질문 속 닉네임·게임 이름을 미리 확인한 글(agent/names.py, 없으면 None)
         self.model = model
         self.hub = hub
         self.latest_patch = latest_patch
@@ -73,8 +77,9 @@ class Agent:
     async def answer(self, question: str, history: list[dict] | None = None) -> AgentAnswer:
         latest = self.latest_patch()
         # 도구 -> 시스템 순으로 캐시됩니다. 시스템 프롬프트는 날짜·최신 패치만 바뀌어 하루 안에서는 같습니다
-        system = [{"type": "text", "text": build_system_prompt(latest), "cache_control": {"type": "ephemeral"}}]
-        messages: list[dict] = [*(history or []), {"role": "user", "content": self._user_content(question)}]
+        system = [{"type": "text", "text": build_system_prompt(latest, self._game_facts()),
+                   "cache_control": {"type": "ephemeral"}}]
+        messages: list[dict] = [*(history or []), {"role": "user", "content": await self._user_content(question)}]
         tools = self._tools()
         result = AgentAnswer(text="")
 
@@ -89,6 +94,12 @@ class Agent:
             calls = [b for b in response.content if b.type == "tool_use"]
             outputs = await asyncio.gather(*(self._run_tool(c.name, c.input) for c in calls))
             result.tools_used += [c.name for c in calls]
+            # 이번에 부른 도구가 하나이고 그 결과가 '그대로 전달'이면 모델을 다시 부르지 않고 바로 답으로 냅니다.
+            # 다른 도구와 함께 불렀으면 모델이 묶어서 답해야 하므로 표시만 떼고 평소대로 돌려줍니다
+            if len(outputs) == 1 and outputs[0].startswith(DIRECT_PREFIX):
+                result.text = outputs[0].removeprefix(DIRECT_PREFIX)
+                return result
+            outputs = [out.removeprefix(DIRECT_PREFIX) for out in outputs]
             messages.append({"role": "user", "content": [
                 {"type": "tool_result", "tool_use_id": c.id, "content": out,
                  **({"is_error": True} if out.startswith(TOOL_ERROR_PREFIX) else {})}
@@ -102,12 +113,21 @@ class Agent:
         result.text = ensure_version_footer(self._final_text(response), result.tools_used, latest)
         return result
 
-    def _user_content(self, question: str) -> str | list[dict]:
+    def _game_facts(self) -> str | None:
+        if self.game_facts is None:
+            return None
+        try:
+            return self.game_facts()
+        except Exception:  # 게임 데이터를 못 읽어도 답은 이어 감
+            log.exception("게임 기본 사실 만들기 실패")
+            return None
+
+    async def _user_content(self, question: str) -> str | list[dict]:
         hint = None
         if self.question_hint is not None:
             try:
-                hint = self.question_hint(question)
-            except Exception:  # 이름 표를 못 만들어도 답은 이어 감
+                hint = await self.question_hint(question)
+            except Exception:  # 이름 확인을 못 해도 답은 이어 감
                 log.exception("질문 속 이름 확인 실패")
         if not hint:
             return question
