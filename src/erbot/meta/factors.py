@@ -22,7 +22,7 @@
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from erbot.common.db import Database
 from erbot.gamedata.rank_rules import SURVIVAL_SQL
@@ -33,8 +33,13 @@ log = logging.getLogger(__name__)
 RP_STEP = 500
 MIN_SECONDS = 180            # 3분 안에 끝난 판은 뺌(탈주·오류)
 CP8, CP12 = 9, 13            # 8분·12분 시점 지표를 볼 최소 생존 분(그 시점을 확실히 지난 판만)
-FACTOR_GAMES = 4000          # 중요도 계산에 쓰는 최근 경기 수
+FACTOR_GAMES = 20000         # 중요도 계산에 쓰는 최근 경기 수(역할군별로 나눠도 표본이 남게)
+ROLE_FACTOR_MIN = 2000       # (RP 구간, 역할군, 지표)의 표본이 이보다 적으면 그 줄은 만들지 않음(더 넓은 기준을 씀)
+CELL_MIN = 8                 # 같은 실험체·같은 생존 시간대 표본이 이보다 적은 판은 무게 계산에서 뺌
+TB_SECONDS = 180             # 무게 계산에서 '같은 생존 시간'으로 묶는 폭(초)
+ALL_ROLES = ""               # mt_role_factor.role: 역할군을 가리지 않은 줄
 FACTOR_MAX_AGE = "6 hours"
+FACTOR_MIN_GROWTH = 0.05     # 지난 계산 뒤 새로 모은 경기가 그 패치 경기의 이 비율이 안 되면 다시 계산하지 않음
 TRADE_CAP = 5.0              # 교환비 상한(받은 피해가 거의 없는 판이 평균과 표준편차를 흔들지 않게)
 LATE_MINUTE = 12             # '후반 교전'을 재기 시작하는 분
 # 중요도를 따로 재는 RP 구간(이름, 하한, 상한). 일반 게임처럼 RP가 없으면 '전체'만 씁니다.
@@ -55,6 +60,13 @@ class Factor:
     digits: int = 1
     short: str = ""            # 리포트에 쓰는 짧은 이름
     tip: str = ""              # 이 지표가 뒤처질 때 권하는 행동(게임 안에서 할 수 있는 것으로)
+    roles: tuple[str, ...] = ()   # 이 역할군(gd_character.role1)의 판에서만 보는 지표. 비면 모든 역할군
+    floor: float = 0.0         # 같은 실험체 평균이 이 값은 돼야 뜻이 있는 지표(회복·보호막이 없는 실험체 제외)
+    aside: tuple[str, ...] = ()   # 이 역할군이 주로 한 판에서 잰 값이면 참고로만 둠(지원가의 딜·교환비)
+    role_tips: dict[str, str] = field(default_factory=dict)   # 역할군에 따라 달라지는 조언(없으면 tip)
+
+    def tip_for(self, role: str | None) -> str:
+        return self.role_tips.get(role or "", self.tip)
 
     @property
     def by_time(self) -> bool:
@@ -66,6 +78,14 @@ def _pm(key: str) -> Callable[[dict], float | None]:
         sec = g.get("playTime") or g.get("duration") or 0
         v = g.get(key)
         return None if not sec or v is None or v < 0 else v * 60 / sec
+    return fn
+
+
+def _pm0(key: str) -> Callable[[dict], float | None]:
+    """분당 값. 그 칸이 없는 판은 0으로 봅니다(회복·보호막·군중 제어는 없으면 0, 수집기도 0으로 저장)."""
+    def fn(g: dict) -> float | None:
+        sec = g.get("playTime") or g.get("duration") or 0
+        return (g.get(key) or 0) * 60 / sec if sec else None
     return fn
 
 
@@ -95,6 +115,8 @@ def _tk(minute: int) -> Callable[[dict], float | None]:
     return lambda g: None if g.get("totalTKPerMin") is None else float(_tk_at(g["totalTKPerMin"], minute))
 
 
+_FRONT = ("Tanker", "Warrior")      # 앞 라인
+
 FACTORS: list[Factor] = [
     Factor("credit_8m", "초반 성장(8분까지 번 크레딧)", "성장", "p.credit_8m", True, CP8, False,
            _credits(8), 0, short="8분 크레딧",
@@ -118,7 +140,11 @@ FACTORS: list[Factor] = [
     Factor("trade", "교환비(준 피해 ÷ 받은 피해)", "교전",
            f"LEAST(p.damage::float8 / NULLIF(p.damage_taken, 0), {TRADE_CAP})", True, 0, True, _trade, 2,
            short="교환비(준 피해÷받은 피해)",
-           tip="먼저 맞고 시작하는 교전을 줄이고, 스킬을 맞힌 뒤 들어가 준 피해가 더 많게 싸우세요"),
+           tip="먼저 맞고 시작하는 교전을 줄이고, 스킬을 맞힌 뒤 들어가 준 피해가 더 많게 싸우세요",
+           aside=("Supporter",),
+           role_tips={
+               "Tanker": "탱커는 많이 맞는 게 정상이지만 같은 실험체 평균보다 준 피해에 비해 더 맞고 있어요. "
+                         "아군이 바로 따라올 수 있을 때 진입하세요"}),
     Factor("early_deaths", "초반 데스(자동 부활 구간, 추정)", "생존", "p.early_deaths", False, CP8, False,
            lambda g: float(early_deaths(g)) if g.get("playerDeaths") is not None else None,
            short="초반 데스(약 8분 전)",
@@ -130,11 +156,28 @@ FACTORS: list[Factor] = [
            lambda g: float(sum(int(v or 0) for v in (g.get("equipmentGrade") or {}).values())) or None,
            short="장비 등급 합", tip="모은 크레딧을 전설·초월 장비 재료에 더 빨리 쓰세요"),
     Factor("dmg_pm", "분당 딜", "참고", "p.damage * 60.0 / p.play_seconds", True, 0, True, _pm("damageToPlayer"), 0,
-           short="분당 딜", tip="교전에서 스킬을 아끼지 말고 딜을 더 넣으세요. 같은 실험체 평균보다 분당 딜이 낮아요"),
+           short="분당 딜", tip="교전에서 스킬을 아끼지 말고 딜을 더 넣으세요. 같은 실험체 평균보다 분당 딜이 낮아요",
+           aside=("Supporter",),
+           role_tips={
+               "Tanker": "같은 실험체 평균보다 분당 딜이 낮아요. 진입한 뒤에도 스킬을 끝까지 돌려 주세요"}),
     Factor("view_pm", "분당 시야 점수", "참고",
            "CASE WHEN p.view_score >= 0 THEN p.view_score * 60.0 / p.play_seconds END", True, 0, False,
            _pm("viewContribution"), 2, short="분당 시야 점수",
            tip="이동 경로에 카메라를 설치해 시야를 더 확보하세요"),
+    # 역할군 전용 지표: 탱커·전사·지원가의 판에서만 보고, 그 역할군에서 RP와 관련이 확인될 때만 리포트에 실립니다
+    Factor("cc_pm", "군중 제어(분당 적을 묶어 둔 시간, 초)", "기여", "p.cc_time * 60.0 / p.play_seconds", True, 0, True,
+           _pm0("ccTimeToPlayer"), 1, short="분당 군중 제어(초)", roles=_FRONT + ("Supporter",), floor=0.5,
+           tip="군중 제어 스킬을 아군이 딜을 넣을 수 있는 순간에 맞춰 더 자주 맞히세요"),
+    Factor("taken_pm", "앞 라인(분당 받은 피해)", "기여", "p.damage_taken * 60.0 / p.play_seconds", True, 0, True,
+           _pm("damageFromPlayer"), 0, short="분당 받은 피해", roles=("Tanker",),
+           tip="같은 실험체 평균보다 받아 낸 피해가 적어요. 교전에서 한발 늦게 들어가고 있지 않은지 보세요"),
+    Factor("shield_pm", "보호막(분당 보호막이 막은 피해)", "기여", "p.shield_absorb * 60.0 / p.play_seconds", True, 0,
+           True, _pm0("damageOffsetedByShield_Player"), 0, short="분당 보호막이 막은 피해",
+           roles=_FRONT + ("Supporter",), floor=30,
+           tip="보호막 스킬을 피해가 들어오는 순간에 맞춰 쓰면 막는 양이 늘어요"),
+    Factor("team_heal_pm", "아군 회복(분당 아군에게 준 회복량)", "기여", "p.team_heal * 60.0 / p.play_seconds", True, 0,
+           True, _pm0("teamRecover"), 0, short="분당 아군 회복량", roles=("Supporter", "Tanker"), floor=30,
+           tip="회복 스킬을 아끼지 말고 교전 중 체력이 빠진 아군에게 바로 써 주세요"),
 ]
 FACTOR_BY_KEY = {f.key: f for f in FACTORS}
 
@@ -188,54 +231,73 @@ def _band_sql(lo: int | None, hi: int | None) -> tuple[str, list]:
     return sql, params
 
 
-def _factor_row(db: Database, patch: str, f: Factor, lo: int | None, hi: int | None) -> tuple | None:
-    """지표 값으로 4등분(같은 시간 지표는 생존 분마다 따로)해 아래·위 25%의 평균 등수, TOP3 비율, 표준편차,
-    그리고 판 안에서 번 RP 평균(RP가 없는 일반 게임은 None)."""
+_FACTOR_VALUES = ", ".join(f"('{f.key}', ({f.expr})::float8, {f.min_minute}, {str(f.by_time).lower()})"
+                           for f in FACTORS)
+# 지표의 무게: '같은 실험체·같은 생존 시간대' 칸 안에서 지표 값으로 4등분해, 역할군마다 위 25%와 아래 25%의
+# 평균 등수·TOP3 비율·판 안에서 번 RP를 냅니다. 실험체 구성이 섞이지 않습니다(전에는 모든 실험체를 한데 놓고
+# 나눠, 분당 딜의 위 25%가 곧 딜러였음). 4등분을 칸 안에서 하는 이유: 칸 평균과의 차이로 전체를 한 줄로 세우면
+# 횟수 지표(크레딧 부활 등)에서 '0번'인 판이 평균이 큰 칸(오래 산 판)부터 뽑혀 생존 시간이 다시 섞입니다.
+_ROLE_SQL = f"""
+WITH s AS (
+    SELECT c.role1 AS role, p.character, p.game_rank AS r,
+           CASE WHEN {_RANKED} THEN p.rp_in_game END::float8 AS rp, v.key, v.x,
+           CASE WHEN v.by_time THEN p.play_seconds / {TB_SECONDS} ELSE 0 END AS tb
+    FROM mt_player p LEFT JOIN gd_character c ON c.code = p.character
+    CROSS JOIN LATERAL (VALUES {_FACTOR_VALUES}) v(key, x, min_minute, by_time)
+    WHERE p.game_id IN (SELECT game_id FROM mt_game WHERE patch = %s ORDER BY game_id DESC LIMIT {FACTOR_GAMES})
+      AND {_WHERE} AND v.x IS NOT NULL AND p.play_seconds >= v.min_minute * 60 __BAND__
+), d AS (
+    SELECT role, key, r, rp, x - avg(x) OVER w AS d, count(*) OVER w AS cell, ntile(4) OVER (w ORDER BY x) AS q
+    FROM s WINDOW w AS (PARTITION BY key, character, tb)
+), t AS (
+    SELECT role, key, r, rp, d, q FROM d WHERE cell >= {CELL_MIN} AND role IS NOT NULL
+    UNION ALL
+    SELECT '{ALL_ROLES}', key, r, rp, d, q FROM d WHERE cell >= {CELL_MIN}
+)
+SELECT role, key, count(*), avg(r) FILTER (WHERE q = 1), avg(r) FILTER (WHERE q = 4),
+       avg((r <= 3)::int) FILTER (WHERE q = 1), avg((r <= 3)::int) FILTER (WHERE q = 4), sqrt(avg(d * d)),
+       avg(rp) FILTER (WHERE q = 1), avg(rp) FILTER (WHERE q = 4)
+FROM t GROUP BY 1, 2 HAVING count(*) >= %s
+"""
+
+
+def _role_rows(db: Database, patch: str, lo: int | None, hi: int | None) -> list[tuple]:
+    """한 RP 구간의 (역할군, 지표, 표본 수, 아래·위 25%의 등수, TOP3, 표준편차, 번 RP) 줄들."""
     band, params = _band_sql(lo, hi)
-    part = "p.play_seconds / 60" if f.by_time else "0"
-    minute = f"AND p.play_seconds >= {f.min_minute * 60}" if f.min_minute else ""
-    row = db.execute(f"""
-        WITH s AS (
-            SELECT p.game_rank AS r, CASE WHEN {_RANKED} THEN p.rp_in_game END::float8 AS rp,
-                   ({f.expr})::float8 AS x, {part} AS tb
-            FROM mt_player p
-            WHERE p.game_id IN (SELECT game_id FROM mt_game WHERE patch = %s ORDER BY game_id DESC LIMIT {FACTOR_GAMES})
-              AND {_WHERE} {minute} {band}
-        ), t AS (
-            SELECT r, rp, x, ntile(4) OVER (PARTITION BY tb ORDER BY x) AS q,
-                   x - avg(x) OVER (PARTITION BY tb) AS d
-            FROM s WHERE x IS NOT NULL
-        )
-        SELECT count(*), avg(r) FILTER (WHERE q = 1), avg(r) FILTER (WHERE q = 4),
-               avg((r <= 3)::int) FILTER (WHERE q = 1), avg((r <= 3)::int) FILTER (WHERE q = 4), sqrt(avg(d * d)),
-               avg(rp) FILTER (WHERE q = 1), avg(rp) FILTER (WHERE q = 4)
-        FROM t""", [patch, *params]).fetchone()
-    if not row or not row[0] or row[1] is None or row[2] is None:
-        return None
-    return tuple(None if v is None else float(v) for v in row)
+    return db.execute(_ROLE_SQL.replace("__BAND__", band), [patch, *params, ROLE_FACTOR_MIN]).fetchall()
+
+
+def _factors_due(db: Database, patch: str) -> bool:
+    last = db.execute("SELECT max(computed_at) AS at, max(computed_at) > now() - %s::interval AS fresh"
+                      " FROM mt_role_factor WHERE patch = %s", (FACTOR_MAX_AGE, patch)).fetchone()
+    if last["at"] is None:
+        return True
+    if last["fresh"]:
+        return False
+    games = db.execute("SELECT count(*) AS total, count(*) FILTER (WHERE collected_at > %s) AS added"
+                       " FROM mt_game WHERE patch = %s", (last["at"], patch)).fetchone()
+    return games["added"] >= games["total"] * FACTOR_MIN_GROWTH
 
 
 def refresh_factors(db: Database, patch: str, *, force: bool = False) -> bool:
-    """중요도(mt_factor). 무거운 계산이라 FACTOR_MAX_AGE 안에 계산한 게 있으면 건너뜁니다."""
-    fresh = db.execute("SELECT 1 FROM mt_factor WHERE patch = %s AND computed_at > now() - %s::interval LIMIT 1",
-                       (patch, FACTOR_MAX_AGE)).fetchone()
-    if fresh and not force:
+    """역할군별 지표 무게(mt_role_factor). 무거운 계산이라 FACTOR_MAX_AGE 안에 계산한 게 있으면 건너뛰고,
+    그 뒤에도 새로 모은 경기가 FACTOR_MIN_GROWTH가 안 되면 건너뜁니다."""
+    if not force and not _factors_due(db, patch):
         return False
     has_rp = db.execute(
         "SELECT 1 FROM mt_player p JOIN mt_game g USING (game_id) WHERE g.patch = %s AND p.mmr_before IS NOT NULL"
         f" AND {_WHERE} LIMIT 1", (patch,)).fetchone()
     rows = []
     for name, lo, hi in (BANDS if has_rp else BANDS[:1]):
-        for f in FACTORS:
-            r = _factor_row(db, patch, f, lo, hi)
-            if r and r[0] >= 400:
-                rows.append((patch, name, f.key, int(r[0]), *r[1:]))
+        for role, key, n, *rest in _role_rows(db, patch, lo, hi):
+            if rest[0] is not None and rest[1] is not None:
+                rows.append((patch, name, role, key, int(n), *(None if v is None else float(v) for v in rest)))
     with db.transaction():
-        db.execute("DELETE FROM mt_factor WHERE patch = %s", (patch,))
+        db.execute("DELETE FROM mt_role_factor WHERE patch = %s", (patch,))
         if rows:
-            db.executemany("INSERT INTO mt_factor(patch, band, key, n, lo_rank, hi_rank, lo_top3, hi_top3, sd,"
-                           " lo_rp, hi_rp) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)", rows)
-    log.info("메타: %s 패치 진단 중요도 %d줄 갱신", patch, len(rows))
+            db.executemany("INSERT INTO mt_role_factor(patch, band, role, key, n, lo_rank, hi_rank, lo_top3, hi_top3,"
+                           " sd, lo_rp, hi_rp) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)", rows)
+    log.info("메타: %s 패치 역할군별 지표 무게 %d줄 갱신", patch, len(rows))
     return True
 
 
@@ -285,24 +347,64 @@ class Importance:
         return self.gap / 2.54
 
 
-def latest_patch(db: Database, table: str = "mt_factor") -> str | None:
+def latest_patch(db: Database, table: str = "mt_role_factor") -> str | None:
     """그 요약표가 있는 가장 최근 패치(경기 시작 시각 기준)."""
     row = db.execute(f"SELECT t.patch FROM (SELECT DISTINCT patch FROM {table}) t JOIN mt_game g USING (patch)"
                      " GROUP BY t.patch ORDER BY max(g.started_at) DESC LIMIT 1").fetchone()
     return row[0] if row else None
 
 
-def importance(db: Database, rp: int | None) -> tuple[str, str | None, dict[str, Importance]]:
-    """(RP 구간 이름, 패치, 지표별 중요도). 그 구간이 비어 있으면 '전체'로 넓힙니다."""
+@dataclass
+class Weights:
+    """역할군별 지표 무게. 판마다 실험체의 역할군이 다를 수 있어, 지표 하나의 무게는 그 지표를 잰 판들의
+    역할군 구성대로 섞어 냅니다."""
+
+    band: str
+    rows: dict[tuple[str, str, str], Importance]      # (RP 구간, 역할군, 지표) -> 무게
+
+    def __bool__(self) -> bool:
+        return bool(self.rows)
+
+    def one(self, key: str, role: str | None) -> Importance | None:
+        """그 역할군의 무게. 내 구간에 그 역할군 표본이 모자라면 전체 구간의 그 역할군, 그것도 없으면 역할군을
+        가리지 않은 값을 씁니다."""
+        everyone = BANDS[0][0]
+        for band, r in ((self.band, role), (everyone, role), (self.band, ALL_ROLES), (everyone, ALL_ROLES)):
+            if r is not None and (imp := self.rows.get((band, r, key))) is not None:
+                return imp
+        return None
+
+    def blend(self, key: str, roles: dict[str | None, int]) -> Importance | None:
+        """roles: 역할군 -> 그 지표를 잰 판 수."""
+        parts = [(imp, n) for role, n in roles.items() if n and (imp := self.one(key, role)) is not None]
+        total = sum(n for _, n in parts)
+        if not total:
+            return None
+
+        def mix(name: str) -> float | None:
+            values = [(getattr(imp, name), n) for imp, n in parts]
+            if any(v is None for v, _ in values):
+                return None
+            return sum(v * n for v, n in values) / total
+
+        sd = (sum(imp.sd ** 2 * n for imp, n in parts) / total) ** 0.5
+        return Importance(key, sum(imp.n for imp, _ in parts), mix("lo_rank"), mix("hi_rank"), mix("lo_top3"),
+                          mix("hi_top3"), sd, mix("lo_rp"), mix("hi_rp"))
+
+
+def importance(db: Database, rp: int | None) -> tuple[str, str | None, Weights]:
+    """(RP 구간 이름, 패치, 역할군별 지표 무게). 내 구간과 '전체' 구간의 줄을 함께 읽습니다."""
     patch = latest_patch(db)
+    band = band_for(rp)
     if patch is None:
-        return BANDS[0][0], None, {}
-    for band in dict.fromkeys((band_for(rp), BANDS[0][0])):
-        rows = db.execute("SELECT key, n, lo_rank, hi_rank, lo_top3, hi_top3, sd, lo_rp, hi_rp FROM mt_factor"
-                          " WHERE patch = %s AND band = %s", (patch, band)).fetchall()
-        if rows:
-            return band, patch, {r[0]: Importance(*r) for r in rows if r[0] in FACTOR_BY_KEY}
-    return BANDS[0][0], patch, {}
+        return BANDS[0][0], None, Weights(BANDS[0][0], {})
+    rows = db.execute("SELECT band, role, key, n, lo_rank, hi_rank, lo_top3, hi_top3, sd, lo_rp, hi_rp"
+                      " FROM mt_role_factor WHERE patch = %s AND band = ANY(%s)",
+                      (patch, [band, BANDS[0][0]])).fetchall()
+    table = {(r[0], r[1], r[2]): Importance(*r[2:]) for r in rows if r[2] in FACTOR_BY_KEY}
+    if not any(b == band for b, _, _ in table):
+        band = BANDS[0][0]
+    return band, patch, Weights(band, table)
 
 
 @dataclass

@@ -161,7 +161,8 @@ def extra(p: dict) -> tuple[int | None, int | None, int | None, str | None]:
 
 
 DETAIL_COLUMNS = ("credit_5m", "credit_8m", "credit_12m", "tk_8m", "tk_12m", "credit_revive", "early_deaths",
-                  "grade_sum", "credit_gain", "credit_animal", "rp_in_game", "entry_cost")
+                  "grade_sum", "credit_gain", "credit_animal", "rp_in_game", "entry_cost",
+                  "cc_time", "team_heal", "shield_absorb")
 
 
 def _first_minutes(values, minutes: int) -> int:
@@ -191,7 +192,8 @@ def detail(p: dict) -> tuple:
             _tk_at(p.get("totalTKPerMin"), 8), _tk_at(p.get("totalTKPerMin"), 12),
             p.get("creditRevivalCount") or 0, early_deaths(p), sum(int(v or 0) for v in grades.values()),
             p.get("totalGainVFCredit"), (p.get("crGetAnimal") or 0) + (p.get("crGetMutant") or 0),
-            p.get("mmrGainInGame"), p.get("mmrLossEntryCost"))
+            p.get("mmrGainInGame"), p.get("mmrLossEntryCost"),
+            p.get("ccTimeToPlayer") or 0, p.get("teamRecover") or 0, p.get("damageOffsetedByShield_Player") or 0)
 
 
 def in_season(g: dict, mode: int, season_id: int, season_start: datetime | None) -> bool:

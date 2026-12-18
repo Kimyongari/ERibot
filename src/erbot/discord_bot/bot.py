@@ -6,6 +6,7 @@
 - 한 시간마다 메타 통계용 랭크 경기를 조금씩 모읍니다(하루 한도까지, API 한도에 걸리면 쉬었다 이어 감).
 """
 
+import asyncio
 import logging
 import re
 import time
@@ -68,8 +69,9 @@ class ErBot(commands.Bot):
 
         s = self.app.settings
         if self._meta_runner is None:
+            # 랭크도 수집 전용 연결을 씁니다(None). 답변이 쓰는 app.conn을 넘기면 요약 재계산 동안 답변이 멈춥니다
             self._meta_runner = MetaRunner(
-                self.app.api, self.app.conn, s.graph_db_url, keep_patches=s.meta_keep_patches,
+                self.app.api, None, s.graph_db_url, keep_patches=s.meta_keep_patches,
                 daily={RANKED: s.meta_daily_games, NORMAL: s.meta_normal_daily_games,
                        COBALT: s.meta_cobalt_daily_games})
         try:
@@ -88,7 +90,7 @@ class ErBot(commands.Bot):
         event.ms = round((time.monotonic() - start) * 1000)
         event.answer_chars = len(text)
         event.answer = text
-        self.usage.record(event)
+        await asyncio.to_thread(self.usage.record, event)
         return text
 
     async def _answer(self, key: Hashable, event: UsageEvent) -> str:

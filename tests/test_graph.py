@@ -3,7 +3,7 @@ from collections import Counter
 import pytest
 
 from erbot.config import get_settings
-from erbot.graph.ontology import build_ontology, effect_name, item_skill_name
+from erbot.graph.ontology import build_ontology, effect_name
 from erbot.graph.queries import DocRow, GraphQueries, Hit, keyword_tokens
 from erbot.graph.service import rank_hits, resolve_scope, rrf
 from erbot.patchnotes.facts import build_facts
@@ -21,7 +21,6 @@ def test_effect_and_item_skill_names():
     assert effect_name("깨달음 - 선봉장 - [고유 장착 효과] (신규)") == "선봉장"
     assert effect_name("새벽 > 영혼 수확 - [고유 장착 효과]") == "영혼 수확"
     assert effect_name("공격력") is None
-    assert item_skill_name("근거리/원거리 구분", "근거리/원거리 구분 > 선고") == "선고"
 
 
 def test_keyword_tokens_strip_particles_and_stopwords():

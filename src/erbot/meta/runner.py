@@ -15,7 +15,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 
-from erbot.common.db import COBALT_SCHEMA, NORMAL_SCHEMA, Database, connect_normal
+from erbot.common.db import COBALT_SCHEMA, NORMAL_SCHEMA, Database, connect, connect_normal
 from erbot.common.er_api import ErApiClient
 from erbot.meta.collector import COBALT, MODE_KO, NORMAL, RANKED, CollectReport, Frontier, MetaCollector
 from erbot.meta.rollup import prune_old_games, refresh_summaries
@@ -42,11 +42,15 @@ class ModeState:
 
 
 class MetaRunner:
-    def __init__(self, api: ErApiClient, ranked_db: Database, url: str | None, *, daily: dict[int, int],
+    def __init__(self, api: ErApiClient, ranked_db: Database | None, url: str | None, *, daily: dict[int, int],
                  keep_patches: int, batch: int = BATCH, refresh_seconds: float = REFRESH_SECONDS,
-                 connect=connect_normal, clock=time.monotonic, pause: float = 0.1, max_calls: int = MAX_CALLS,
-                 rest_seconds: int = REST_SECONDS) -> None:
+                 connect=connect_normal, connect_ranked=connect, clock=time.monotonic, pause: float = 0.1,
+                 max_calls: int = MAX_CALLS, rest_seconds: int = REST_SECONDS) -> None:
+        """ranked_db가 None이면 랭크도 다른 모드처럼 이 순환만 쓰는 연결을 엽니다. 봇은 그렇게 씁니다: 답변이 쓰는
+        연결을 같이 쓰면 몇 분짜리 요약 재계산 질의가 도는 동안 답변의 DB 조회가 연결 잠금을 기다려 봇 전체가
+        멈춥니다(v0.7.0에서 답이 1~5분 걸린 원인)."""
         self.api, self.url, self.connect, self.clock = api, url, connect, clock
+        self.connect_ranked = connect_ranked
         self.keep_patches, self.batch, self.refresh_seconds, self.pause = keep_patches, batch, refresh_seconds, pause
         self.max_calls, self.rest_seconds = max_calls, rest_seconds
         self.states = [ModeState(m, n, ranked_db if m == RANKED else None)
@@ -64,9 +68,14 @@ class MetaRunner:
                 log.exception("%s 수집 실패", MODE_KO.get(st.mode, st.mode))
         return reports
 
+    def _open(self, mode: int) -> Database:
+        if mode == RANKED:
+            return self.connect_ranked(self.url)
+        return self.connect(self.url, schema=MODE_SCHEMA[mode])
+
     async def _one(self, st: ModeState) -> CollectReport:
         if st.db is None:
-            st.db = await asyncio.to_thread(self.connect, self.url, schema=MODE_SCHEMA[st.mode])
+            st.db = await asyncio.to_thread(self._open, st.mode)
         report = await MetaCollector(self.api, st.db, daily_games=st.daily, frontier=st.frontier, mode=st.mode,
                                      pause=self.pause).run(self.batch, self.max_calls)
         st.pending |= report.patches

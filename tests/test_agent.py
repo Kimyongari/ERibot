@@ -104,3 +104,26 @@ def test_game_facts_go_into_the_system_prompt_and_failures_are_ignored():
     agent.game_facts = broken
     asyncio.run(agent.answer("안녕"))
     assert NO_CHARACTER_FACTS in llm.requests[1]["system"][0]["text"]
+
+
+def test_database_reads_run_off_the_event_loop():
+    """최신 패치와 게임 기본 사실은 DB를 읽습니다. DB가 느려도 봇 전체가 멈추지 않게 스레드에서 읽습니다."""
+    import threading
+
+    seen = {}
+
+    def latest():
+        seen["latest"] = threading.current_thread()
+        return "13.3"
+
+    def facts():
+        seen["facts"] = threading.current_thread()
+        return "모두 3명"
+
+    async def run():
+        llm = ScriptedLlm(_response("end_turn", SimpleNamespace(type="text", text="답")))
+        await Agent(llm, "model", FakeHub({}), latest_patch=latest, game_facts=facts).answer("안녕")
+        return threading.current_thread()
+
+    loop_thread = asyncio.run(run())
+    assert seen["latest"] is not loop_thread and seen["facts"] is not loop_thread

@@ -9,6 +9,10 @@
 3. 요인별 위치: meta/factors.py의 지표(8분·12분 시점 값, 생존 시간이 같은 판끼리 비교한 값)를 RP와 관련이 큰
    순서로 보여 줍니다. 판정은 두 조건을 모두 넘어야 합니다: 판마다 흔들리는 폭의 TREND_Z배를 넘고, 모집단
    표준편차의 Z_FLAG배를 넘음. RP와 관련이 약한 지표는 '참고'로만 두고 약점으로 지목하지 않습니다.
+   - 비교 평균은 판마다 '그 판에 한 실험체, 같은 점수대, 같은 생존 시간'의 평균입니다(지원가의 딜은 같은 지원가와 비교).
+   - 지표의 무게(RP와 관련이 큰 정도)는 역할군마다 다릅니다(mt_role_factor). 여러 역할군을 하면 판 수대로 섞습니다.
+   - 군중 제어·받은 피해·보호막·아군 회복은 탱커·전사·지원가의 판에서만 재고, 그 역할군에서 무게가 확인될 때만 싣습니다.
+   - 지원가를 주로 한 사람의 분당 딜·교환비는 참고 지표로만 둡니다(같은 지원가끼리 비교해도 약점으로 지목하지 않음).
 4. 실험체 궁합, 주 실험체 빌드, 죽는 패턴, 탈락 시점은 한 줄씩. 자세한 줄은 근거 자료(details)에 둡니다.
 """
 
@@ -17,7 +21,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from erbot.common.db import Database
-from erbot.gamedata.constants import AREA_KO, WEAPON_ENUM_KO
+from erbot.gamedata.constants import AREA_KO, ROLE_KO, WEAPON_ENUM_KO
 from erbot.gamedata.rank_rules import (
     DOWN_POINTS,
     DOWN_POINTS_EARLY,
@@ -34,6 +38,7 @@ from erbot.meta.factors import (
     Factor,
     Grid,
     Importance,
+    Weights,
     baseline_grid,
     importance,
 )
@@ -56,6 +61,8 @@ NOISE_Z = 2.0          # 기준과의 차이가 판마다 흔들리는 폭(표�
 TREND_Z = 1.5          # 이 배수를 넘으면 '그런 편'(약 87%)
 Z_FLAG = 0.25          # 그리고 모집단 표준편차의 이만큼은 벗어나야 강점·보완으로 침
 RP_REFERENCE = 12.0    # 상·하위 25%의 판당 RP 차이가 이보다 작으면 '참고 지표'(랭크)
+RP_BIG, RP_MID = 50.0, 25.0          # 그 차이가 이 이상이면 영향 '큼' / '보통', 아니면 '작음'
+ROLE_SHARE = 0.25      # 판의 이 비율 넘게 한 역할군은 '기준 역할군'으로 리포트에 적음
 RANK_REFERENCE = 0.3   # RP가 없는 일반 게임은 평균 등수 차이로 같은 판단
 EFFECT_BIG, EFFECT_MID = 0.7, 0.45   # 일반 게임의 등수 영향 '큼'/'보통' 경계(평균 등수 차이)
 SHARE_GAP = 0.05       # 처치 점수 비중이 같은 점수대보다 이만큼(40판 기준) 다르면 킬형·순위형
@@ -87,6 +94,7 @@ class Finding:
     base: float
     se: float | None      # (내 값 - 그 판의 기준)의 표준오차
     games: int
+    role: str | None = None   # 이 지표를 잰 판에서 가장 많이 한 역할군(조언 문구를 고를 때)
 
     @property
     def diff(self) -> float:
@@ -127,11 +135,13 @@ class Finding:
 
     @property
     def reference(self) -> bool:
-        if self.imp is None:
+        """강점·약점으로 말하지 않는 참고 지표: 좋은 쪽이 RP(등수)를 더 버는 관계가 약하거나 거꾸로인 지표,
+        그리고 그 역할군의 일이 아닌 지표(지원가의 딜·교환비)."""
+        if self.imp is None or self.role in self.factor.aside:
             return True
         if self.imp.rp_gap is not None:
-            return abs(self.imp.rp_gap) < RP_REFERENCE
-        return self.factor.group == "참고" or abs(self.imp.gap) < RANK_REFERENCE
+            return self.imp.rp_gap < RP_REFERENCE
+        return self.factor.group == "참고" or self.imp.gap < RANK_REFERENCE
 
     @property
     def verdict(self) -> str:
@@ -177,23 +187,47 @@ def _expected(grid: Grid, f: Factor, character: int | None, tb: int) -> float | 
     return e
 
 
-def evaluate(grid: Grid, imps: dict[str, Importance], matches: list[MatchRecord]) -> list[Finding]:
+def evaluate(grid: Grid, weights: Weights, matches: list[MatchRecord],
+             roles: dict[int, str | None] | None = None) -> list[Finding]:
+    """지표마다 (내 평균, 비교 평균, 무게). 판마다 그 판에 한 실험체의 평균과 비교하고, 무게는 그 지표를 잰 판들의
+    역할군 구성대로 섞습니다. 역할군 전용 지표(f.roles)는 그 역할군의 판만 재고, 그 실험체에게 없는 능력이거나
+    (f.floor) 판 수·무게 자료가 모자라면 아예 싣지 않습니다."""
+    roles = roles or {}
     out = []
     for f in FACTORS:
         mine, base = [], []
+        played: Counter = Counter()
         for m in matches:
             if not m.raw or (f.min_minute and _tb(m) < f.min_minute):
                 continue
+            role = roles.get(m.character_code)
+            if f.roles and role not in f.roles:
+                continue
             v = f.value(m.raw)
             e = _expected(grid, f, m.character_code, _tb(m))
-            if v is not None and e is not None:
+            if v is not None and e is not None and e >= f.floor:
                 mine.append(v)
                 base.append(e)
+                played[role] += 1
         if not mine:
             continue
+        imp = weights.blend(f.key, played)
+        if f.roles and (imp is None or len(mine) < MIN_GAMES):
+            continue
         diffs = [a - b for a, b in zip(mine, base, strict=True)]
-        out.append(Finding(f, imps.get(f.key), _mean(mine), _mean(base), _se(diffs), len(mine)))
+        out.append(Finding(f, imp, _mean(mine), _mean(base), _se(diffs), len(mine), played.most_common(1)[0][0]))
     return out
+
+
+def role_basis(matches: list[MatchRecord], roles: dict[int, str | None]) -> str:
+    """리포트에 적는 기준 역할군: 판의 ROLE_SHARE 넘게 한 역할군(없으면 가장 많이 한 하나)."""
+    played = Counter(roles.get(m.character_code) for m in matches)
+    played.pop(None, None)
+    if not played:
+        return ""
+    total = sum(played.values())
+    main = [r for r, n in played.most_common() if n / total > ROLE_SHARE] or [played.most_common(1)[0][0]]
+    return "·".join(ROLE_KO.get(r, r).split("(")[0] for r in main)
 
 
 def _standing(x: Finding) -> str:
@@ -217,21 +251,25 @@ def _signed(x: float) -> str:
     return "0" if round(x) == 0 else f"{x:+.0f}"
 
 
-def _effect(x: Finding) -> str:
-    """요인의 무게를 말로. 랭크는 상·하위 25%의 판당 RP 차이, 일반 게임은 평균 등수 차이로 큼/보통/작음."""
+def _effect(x: Finding, *, detail: bool = False) -> str:
+    """요인의 무게를 말로: 영향 큼/보통/작음. 랭크는 그 역할군에서 지표가 좋은 25%와 나쁜 25%의 판당 RP 차이,
+    일반 게임은 평균 등수 차이로 나눕니다. 숫자는 근거 자료(detail)에만 적습니다('영향 88 RP'는 뜻이 안 읽혔음)."""
     if x.imp is None:
         return "자료 없음"
     if x.imp.rp_gap is not None:
-        return f"영향 {abs(x.imp.rp_gap):.0f} RP"
+        gap = abs(x.imp.rp_gap)
+        word = "큼" if gap >= RP_BIG else "보통" if gap >= RP_MID else "작음"
+        return f"영향 {word}" + (f"(RP 차이 {gap:.0f})" if detail else "")
     gap = abs(x.imp.gap)
     return "영향 큼" if gap >= EFFECT_BIG else "영향 보통" if gap >= EFFECT_MID else "영향 작음"
 
 
 def _factor_line(x: Finding, order: int | None = None, *, detail: bool = False) -> str:
-    """'1. 🟢 12분 팀 킬 **6.3** (5.0) · 상위 약 20% · 영향 63 RP'."""
+    """'1. 🟢 12분 팀 킬 **6.3** (5.0) · 상위 약 20% · 영향 큼'."""
     head = f"{order}. " if order else "- "
     name = x.factor.label if detail else (x.factor.short or x.factor.label)
-    line = f"{head}{MARK[x.verdict]} {name} **{x.fmt(x.mine)}** ({x.fmt(x.base)}) · {_position(x)} · {_effect(x)}"
+    line = (f"{head}{MARK[x.verdict]} {name} **{x.fmt(x.mine)}** ({x.fmt(x.base)}) · {_position(x)}"
+            f" · {_effect(x, detail=detail)}")
     if detail:
         line += f" ({x.games}판, {'높을수록' if x.factor.higher_better else '낮을수록'} 좋음)"
     return line
@@ -395,7 +433,7 @@ STYLE_NAMES = {
     ("순위형", 1): "등수로 크게 버는 운영형", ("순위형", 0): "등수로 버는 운영형",
     ("순위형", -1): "버티지만 덜 버는 운영형",
     ("균형형", 1): "고르게 잘 버는 올라운더", ("균형형", 0): "고른 균형형",
-    ("균형형", -1): "고르게 덜 버는 성장형",
+    ("균형형", -1): "고르게 덜 버는 균형형",
 }
 
 
@@ -516,8 +554,8 @@ def _tips(s: Structure | None, weak: list[Finding], strong: list[Finding], fits:
     for x in weak:
         if len(tips) >= 3:
             break
-        if x.factor.tip:
-            tips.append(f"{x.factor.short or x.factor.label}: {x.factor.tip}")
+        if tip := x.factor.tip_for(x.role):
+            tips.append(f"{x.factor.short or x.factor.label}: {tip}")
     pick = _character_tip(fits)
     if pick and len(tips) < 3:
         tips.append(pick)
@@ -707,14 +745,16 @@ def diagnose(db: Database, report: PlayerReport, mode: str = "랭크") -> Diagno
         return None
     season = report.season
     rp = season.mmr if mode == "랭크" else None
-    band, patch, imps = importance(db, rp)
+    band, patch, weights = importance(db, rp)
     grid = baseline_grid(db, rp)
     population = grid.count("_all", ALL_MINUTES)
-    if not imps or population < MIN_POPULATION:
+    if not weights or population < MIN_POPULATION:
         return None
     gd = GameData(db)
     n = len(matches)
-    findings = evaluate(grid, imps, matches)
+    roles = {code: pair[0] for code, pair in gd.character_roles.items()}
+    basis = role_basis(matches, roles)
+    findings = evaluate(grid, weights, matches, roles)
     main = sorted((x for x in findings if not x.reference), key=lambda x: -x.weight)
     refs = [x for x in findings if x.reference]
     weak = sorted((x for x in main if x.listed and x.z < 0), key=lambda x: (not x.clear, -x.weight))
@@ -727,6 +767,7 @@ def diagnose(db: Database, report: PlayerReport, mode: str = "랭크") -> Diagno
     phases = _phases(grid, matches)
     scope = f"RP {max(0, rp - 1000):,}~{rp + 1000:,}" if rp is not None else "모든"
     unit = "RP 영향이 큰 순서" if s is not None else "등수 영향이 큰 순서"
+    whose = f"{basis} 기준 · " if basis else ""
 
     out = _header(report, matches, mode, s, style)
     if s is not None:
@@ -735,10 +776,9 @@ def diagnose(db: Database, report: PlayerReport, mode: str = "랭크") -> Diagno
         out += ["", f"**🎭 플레이스타일: {style.name}**", *(f"- {t}" for t in style.tags)]
     shown = _pick_factors(main)
     if shown:
-        out += ["", f"**📊 {unit}로 본 내 위치** (괄호는 같은 점수대 평균)"]
+        out += ["", f"**📊 {unit}로 본 내 위치** ({whose}괄호는 같은 실험체·같은 점수대 평균)"]
         out += [_factor_line(x, i) for i, x in enumerate(shown, 1)]
-        if s is not None:
-            out.append("영향 = 같은 점수대에서 그 지표가 좋은 25%와 나쁜 25%가 한 판에 버는 RP 차이")
+        out.append(f"영향 = 이 지표를 잘하고 못하고에 따라 {'RP' if s is not None else '등수'}가 달라지는 정도")
         out.append(LEGEND)
     out += ["", "**🎯 RP 올리려면**" if s is not None else "**🎯 먼저 해 볼 것**"]
     out += [f"- {t}" for t in _tips(s, weak, strong, fits)]
@@ -754,11 +794,12 @@ def diagnose(db: Database, report: PlayerReport, mode: str = "랭크") -> Diagno
     out.append(footer)
 
     detail = [f"{report.nickname} 플레이 분석 근거 자료 ({mode}, 이번 시즌 최근 {n}판)",
-              f"[요인 전체] {unit}. 중요도는 '{band}' 구간에서 잰 값, 비교 평균은 {scope} 구간 참가 기록 "
+              f"[요인 전체] {unit}. 영향은 '{band}' 구간의 {basis or '전체'} 역할군에서 잰 값(지표가 좋은 25%와 "
+              f"나쁜 25%의 판당 RP 차이), 비교 평균은 {scope} 구간 참가 기록 "
               f"{population:,}건(같은 실험체 표본이 {MIN_BASE}건 넘으면 같은 실험체끼리)"]
     detail += [_factor_line(x, i, detail=True) for i, x in enumerate(main, 1)]
     if refs:
-        detail.append("[참고 지표: RP·등수와 관련이 약함. 강점·약점으로 말하지 않음]")
+        detail.append("[참고 지표: RP·등수와 관련이 약하거나 이 역할군의 일이 아님. 강점·약점으로 말하지 않음]")
         detail += [f"- {x.factor.label}: {x.fmt(x.mine)} (평균 {x.fmt(x.base)})" for x in refs]
     inv = _involvement(grid, matches)
     if inv:

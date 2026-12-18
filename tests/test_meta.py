@@ -713,11 +713,13 @@ def test_play_diagnosis_report(meta_db, monkeypatch):
 
     api = FakeApi({gid: game() for gid in range(1, 91)})
     asyncio.run(MetaCollector(api, meta_db, daily_games=200, pause=0).run(120))
+    monkeypatch.setattr(factors, "ROLE_FACTOR_MIN", 100)
     refresh_summaries(meta_db, force_factors=True)
-    band, patch, imps = factors.importance(meta_db, 6200)
-    assert band == "다이아몬드~메테오라이트" and imps["credit_8m"].gap > 0.5      # 크레딧이 많을수록 등수가 좋은 자료
-    assert imps["credit_8m"].rp_gap > diagnosis.RP_REFERENCE                     # 그래서 판 안에서 버는 RP도 많음
-    assert abs(imps["view_pm"].rp_gap) < diagnosis.RP_REFERENCE                  # 시야는 성적과 무관하게 만든 자료
+    band, patch, weights = factors.importance(meta_db, 6200)
+    credit, view = weights.one("credit_8m", None), weights.one("view_pm", None)
+    assert band == "다이아몬드~메테오라이트" and credit.gap > 0.5                 # 크레딧이 많을수록 등수가 좋은 자료
+    assert credit.rp_gap > diagnosis.RP_REFERENCE                                # 그래서 판 안에서 버는 RP도 많음
+    assert abs(view.rp_gap) < diagnosis.RP_REFERENCE                             # 시야는 성적과 무관하게 만든 자료
     monkeypatch.setattr(diagnosis, "MIN_POPULATION", 1000)
     result = diagnosis.diagnose(meta_db, report)
     text, detail = result.report, result.details
@@ -730,7 +732,8 @@ def test_play_diagnosis_report(meta_db, monkeypatch):
     assert "- 점수 출처: **" in style and "- 기복: **" in style and "- 교전 시점: **" in style
     assert "- 킬 관여: **" in style
     main = text[text.index("**📊 RP 영향이 큰 순서로 본 내 위치**"):text.index("**🎯 RP 올리려면**")]
-    assert "🔴 8분 크레딧 **" in main and "하위 약" in main and "· 영향 " in main
+    assert "🔴 8분 크레딧 **" in main and "하위 약" in main and "· 영향 큼" in main
+    assert " RP\n" not in main and "괄호는 같은 실험체·같은 점수대 평균" in main      # 'N RP' 숫자 대신 큼·보통·작음
     assert "분당 시야 점수" not in main and "분당 딜" not in main               # 참고 지표는 리포트에 싣지 않음
     order = [line.split(" ")[2] for line in main.splitlines() if line[:1].isdigit()]
     assert len(order) >= 3
@@ -854,3 +857,133 @@ def test_verdict_uses_contrast_when_cause_and_rp_direction_disagree():
     assert verdict(8, 40, 12) == "생존 점수와 처치 점수 모두 같은 점수대보다 낮지만 RP는 오르는 중"
     assert verdict(17, 50, -7) == "등수를 같은 점수대보다 잘 지키지만 RP는 내려가는 중"
     assert verdict(14, 50, 9) == "생존 점수와 처치 점수 모두 같은 점수대 평균 수준이고 RP는 오르는 중"
+
+
+def test_runner_opens_its_own_ranked_connection(meta_db):
+    """봇은 랭크 수집에 답변용 연결을 넘기지 않습니다(None). 순환이 전용 연결을 열어 씁니다."""
+    from erbot.meta.collector import RANKED
+    from erbot.meta.runner import MetaRunner
+
+    opened = []
+
+    def connect_ranked(url):
+        opened.append(url)
+        return meta_db
+
+    runner = MetaRunner(MixedApi({101: _game()}), None, "db-url", daily={RANKED: 3}, keep_patches=3, batch=1,
+                        connect_ranked=connect_ranked, pause=0)
+    assert [r.games for r in asyncio.run(runner.step())] == [1]
+    asyncio.run(runner.step())
+    assert opened == ["db-url"]                                  # 한 번 열어 계속 씀
+
+
+def test_factors_are_recomputed_only_after_enough_new_games(meta_db):
+    from erbot.meta import factors
+
+    def add_games(first_id, count, collected):
+        meta_db.executemany(
+            "INSERT INTO mt_game(game_id, season_id, patch, started_at, players, collected_at)"
+            f" VALUES (%s, %s, '9.9', now(), 24, now() - interval '{collected}')",
+            [(gid, SEASON) for gid in range(first_id, first_id + count)])
+
+    def computed(ago):
+        meta_db.execute("DELETE FROM mt_role_factor WHERE patch = '9.9'")
+        meta_db.execute(
+            "INSERT INTO mt_role_factor(patch, band, role, key, n, lo_rank, hi_rank, lo_top3, hi_top3, sd,"
+            f" computed_at) VALUES ('9.9', '전체', '', 'credit_8m', 500, 5, 4, 0.3, 0.4, 1, now() - interval '{ago}')")
+
+    assert factors._factors_due(meta_db, "9.9")                  # 계산한 적 없음
+    add_games(1000, 100, "2 days")
+    computed("1 hour")
+    add_games(2000, 50, "1 minute")
+    assert not factors._factors_due(meta_db, "9.9")              # 방금 계산함: 새 경기가 많아도 기다림
+    computed("7 hours")
+    assert factors._factors_due(meta_db, "9.9")                  # 오래됐고 새 경기 50/150
+    meta_db.execute("DELETE FROM mt_game WHERE game_id >= 2003")
+    assert not factors._factors_due(meta_db, "9.9")              # 오래됐어도 새 경기 3/103이면 그대로 둠
+
+
+def test_role_contribution_fields_are_stored_from_the_game_record():
+    """군중 제어 시간, 아군 회복량, 보호막이 막은 피해는 DETAIL_COLUMNS 끝의 세 칸으로 저장됩니다."""
+    from erbot.meta.collector import DETAIL_COLUMNS, detail
+
+    row = dict(zip(DETAIL_COLUMNS, detail({
+        "totalVFCredits": [10] * 15, "totalTKPerMin": [0] * 15, "ccTimeToPlayer": 31.2, "teamRecover": 7786,
+        "damageOffsetedByShield_Player": 2504, "protectAbsorb": 3382}), strict=True))
+    assert (row["cc_time"], row["team_heal"], row["shield_absorb"]) == (31.2, 7786, 2504)
+    empty = dict(zip(DETAIL_COLUMNS, detail({"totalVFCredits": [10] * 15}), strict=True))
+    assert (empty["cc_time"], empty["team_heal"], empty["shield_absorb"]) == (0, 0, 0)
+
+
+def _role_case():
+    """지원가(실험체 1)와 원거리 딜러(실험체 2)의 비교 기준과 역할군별 무게."""
+    from types import SimpleNamespace
+
+    from erbot.meta.factors import Grid, Importance, Weights
+
+    def cell(dmg, heal, cc):
+        return {"dmg_pm": (100, dmg * 100.0), "team_heal_pm": (100, heal * 100.0), "cc_pm": (100, cc * 100.0),
+                "credit_revive": (100, 50.0)}
+
+    grid = Grid({(1, tb): cell(300, 400, 3.0) for tb in range(8, 30)}
+                | {(2, tb): cell(900, 0, 1.5) for tb in range(8, 30)})
+
+    def imp(key, rp_gap, sd):
+        return Importance(key, 5000, 5.0, 4.0, 0.3, 0.4, sd, 0.0, rp_gap)
+
+    weights = Weights("전체", {
+        ("전체", "Supporter", "dmg_pm"): imp("dmg_pm", 24, 150), ("전체", "Marksman", "dmg_pm"): imp("dmg_pm", 40, 300),
+        ("전체", "Supporter", "team_heal_pm"): imp("team_heal_pm", 30, 150),
+        ("전체", "Marksman", "team_heal_pm"): imp("team_heal_pm", 30, 150),
+        ("전체", "Supporter", "cc_pm"): imp("cc_pm", 20, 1.0),
+        ("전체", "", "credit_revive"): imp("credit_revive", -26, 0.7)})
+
+    def match(character, dmg, heal=0, cc=0.0, minutes=15):
+        raw = {"playTime": minutes * 60, "damageToPlayer": dmg * minutes, "teamRecover": heal * minutes,
+               "ccTimeToPlayer": cc * minutes, "creditRevivalCount": 0}
+        return SimpleNamespace(raw=raw, character_code=character, play_seconds=minutes * 60)
+
+    return grid, weights, match, {1: "Supporter", 2: "Marksman"}
+
+
+def test_metrics_are_chosen_and_weighted_by_role():
+    """지원가는 같은 지원가 평균과 비교하고, 회복·군중 제어는 그 역할군의 판에서만 잽니다. 딜러에게는 싣지 않습니다."""
+    from erbot.records import diagnosis
+
+    grid, weights, match, roles = _role_case()
+    support = [match(1, 200, heal=200, cc=3.0) for _ in range(8)]        # 딜은 지원가 평균보다 낮고, 회복은 절반
+    got = {x.factor.key: x for x in diagnosis.evaluate(grid, weights, support, roles)}
+    assert got["dmg_pm"].base == 300                                      # 딜러 평균(900)이 아니라 같은 실험체 평균
+    assert got["dmg_pm"].reference                                        # 지원가의 딜은 낮아도 약점으로 지목하지 않음
+    assert got["team_heal_pm"].verdict == "보완" and not got["team_heal_pm"].reference
+    assert "cc_pm" in got and got["cc_pm"].role == "Supporter"
+    assert diagnosis.role_basis(support, roles) == "지원가"
+
+    dealer = [match(2, 600, cc=0.5) for _ in range(8)]
+    got = {x.factor.key: x for x in diagnosis.evaluate(grid, weights, dealer, roles)}
+    assert got["dmg_pm"].verdict == "보완" and not got["dmg_pm"].reference
+    assert "team_heal_pm" not in got and "cc_pm" not in got               # 딜러에게는 회복·군중 제어를 싣지 않음
+    assert got["credit_revive"].imp.rp_gap == 26                          # 역할군 줄이 없으면 전체 값을 씀
+    weights.rows[("전체", "Marksman", "dmg_pm")].hi_rp = -40.0            # 좋은 쪽이 오히려 덜 버는 지표는 참고로만
+    assert diagnosis.evaluate(grid, weights, dealer, roles)[-1].factor.key and all(
+        x.reference for x in diagnosis.evaluate(grid, weights, dealer, roles) if x.factor.key == "dmg_pm")
+    weights.rows[("전체", "Marksman", "dmg_pm")].hi_rp = 40.0
+
+    # 여러 역할군을 하면 판 수대로 섞고, 회복은 지원가 판만 잽니다. 판이 5판이 안 되면 싣지 않습니다
+    mixed = [match(1, 300, heal=400, cc=3.0) for _ in range(6)] + [match(2, 900) for _ in range(18)]
+    got = {x.factor.key: x for x in diagnosis.evaluate(grid, weights, mixed, roles)}
+    assert got["dmg_pm"].imp.rp_gap == 36 and got["team_heal_pm"].games == 6      # (24*6 + 40*18) / 24
+    assert not got["dmg_pm"].reference                                             # 주로 딜러를 했으니 딜은 그대로 봄
+    assert diagnosis.role_basis(mixed, roles) == "원거리 딜러"                      # 25% 이하인 역할군은 기준에 안 적음
+    few = [match(1, 300, heal=400) for _ in range(3)] + [match(2, 900) for _ in range(18)]
+    assert "team_heal_pm" not in {x.factor.key for x in diagnosis.evaluate(grid, weights, few, roles)}
+
+
+def test_tips_follow_the_role():
+    from erbot.meta.factors import FACTOR_BY_KEY
+
+    dmg, trade = FACTOR_BY_KEY["dmg_pm"], FACTOR_BY_KEY["trade"]
+    assert "진입한 뒤에도" in dmg.tip_for("Tanker") and "딜을 더 넣으세요" in dmg.tip_for("Mage")
+    assert "먼저 맞고 시작하는" not in trade.tip_for("Tanker") and "먼저 맞고 시작하는" in trade.tip_for(None)
+    assert dmg.aside == trade.aside == ("Supporter",)
+    assert FACTOR_BY_KEY["team_heal_pm"].roles == ("Supporter", "Tanker")

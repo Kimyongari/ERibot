@@ -130,11 +130,6 @@ def effect_name(target: str) -> str | None:
     return parts[-1].split(">")[-1].strip() if parts else None
 
 
-def item_skill_name(entity_name: str, target: str) -> str:
-    """아이템 스킬 줄의 효과 이름. '... > 선봉장' 꼴이면 마지막 조각."""
-    return target.split(">")[-1].strip() if ">" in target else entity_name
-
-
 def build_ontology(conn: Database) -> Ontology:
     g = Ontology()
     gd = GameData(conn)
@@ -201,14 +196,13 @@ def _changes(g: Ontology, gd: GameData, conn: Database) -> None:
     for skill, owner in gd.skill_owner.items():
         skills_of[owner].add(skill)
 
-    # (글, 대상 종류, 대상 이름, 모드)로 묶습니다.
-    # 아이템 스킬은 줄마다 효과 이름이 다를 수 있어 줄 단위로 이름을 정합니다.
+    # (글, 대상 종류, 대상 이름, 모드)로 묶습니다. 대상 이름은 분류기(patchnotes/classifier.py)가 정한 그대로 씁니다.
     groups: dict[tuple[int, str, str, str], list[Row]] = defaultdict(list)
     group_entity: dict[tuple[int, str, str, str], dict] = {}
     group_comment_ids: dict[tuple[int, str, str, str], set[int]] = defaultdict(set)
     for r in conn.execute("SELECT * FROM pn_change ORDER BY article_id, seq"):
         ent = entities[r["entity_id"]]
-        name = item_skill_name(ent["name"], r["target"]) if ent["type"] == "item_skill" else ent["name"]
+        name = ent["name"]
         key = (r["article_id"], ent["type"], name, mode_of(r["category"], r["section"]))
         groups[key].append(r)
         group_entity.setdefault(key, {"type": ent["type"], "name": name, "code": ent["code"]})
@@ -243,7 +237,10 @@ def _sub_links(g: Ontology, entity: dict | Row, rows: list[Row], patch_key: str,
     연결마다 그 대상에 해당하는 줄만으로 상향·하향 수를 셉니다."""
     linked: dict[str, list[Row]] = defaultdict(list)
     for r in rows:
-        weapon_scope = "무기 스킬" in f"{r['category']} {r['section']}" or re.search(r"\(D\d?\)", r["target"])
+        # 무기 스킬 줄: 카테고리·절이 '무기 스킬'이거나, 세부 대상에 (D)가 있거나,
+        # 분류기가 '무기군 - 스킬'로 이름 붙인 시스템 대상
+        weapon_scope = ("무기 스킬" in f"{r['category']} {r['section']}" or re.search(r"\(D\d?\)", r["target"])
+                        or (entity["type"] == "system" and _WEAPON_PREFIX.match(entity["name"])))
         if weapon_scope:
             for text in (entity["name"], r["target"]):
                 if m := _WEAPON_PREFIX.match(text or ""):

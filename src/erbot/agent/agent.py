@@ -75,9 +75,11 @@ class Agent:
             output_config={"effort": self.effort}, **extra)
 
     async def answer(self, question: str, history: list[dict] | None = None) -> AgentAnswer:
-        latest = self.latest_patch()
+        # DB를 읽는 두 가지는 스레드에서 합니다. DB가 느릴 때 이벤트 루프(봇 전체)를 붙잡지 않게
+        latest = await asyncio.to_thread(self.latest_patch)
+        facts = await asyncio.to_thread(self._game_facts)
         # 도구 -> 시스템 순으로 캐시됩니다. 시스템 프롬프트는 날짜·최신 패치만 바뀌어 하루 안에서는 같습니다
-        system = [{"type": "text", "text": build_system_prompt(latest, self._game_facts()),
+        system = [{"type": "text", "text": build_system_prompt(latest, facts),
                    "cache_control": {"type": "ephemeral"}}]
         messages: list[dict] = [*(history or []), {"role": "user", "content": await self._user_content(question)}]
         tools = self._tools()

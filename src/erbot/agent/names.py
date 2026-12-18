@@ -299,7 +299,8 @@ class NicknameChecker:
         if self.db is None:
             return True
         try:
-            row = self.db.execute("SELECT value FROM gd_meta WHERE key = %s", (CANARY_KEY,)).fetchone()
+            row = await asyncio.to_thread(
+                lambda: self.db.execute("SELECT value FROM gd_meta WHERE key = %s", (CANARY_KEY,)).fetchone())
         except Exception:
             row = None
         canary = row[0] if row else None
@@ -324,7 +325,7 @@ class NameResolver:
         return (await self.resolve(message)).hint()
 
     async def resolve(self, message: str) -> Names:
-        lex = lexicon(self.db)
+        lex = await asyncio.to_thread(lexicon, self.db)   # 사전을 다시 만들 때 DB를 읽음. 봇을 붙잡지 않게 스레드에서
         hits = lex.find(message)
         reading = None
         if any(map(str.isalnum, message)):   # 글자가 하나도 없으면 물어볼 것도 없음
@@ -340,7 +341,7 @@ class NameResolver:
 
     async def verify(self, message: str, spans: list[str]) -> list[Player]:
         """3단계. 뽑힌 말마다 표기 후보를 차례로 조회해 처음 찾은 것을 닉네임으로 삼습니다."""
-        lex = lexicon(self.db)
+        lex = await asyncio.to_thread(lexicon, self.db)
         deadline = time.monotonic() + VERIFY_BUDGET
         players: list[Player] = []
         seen: set[str] = set()

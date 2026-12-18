@@ -9,6 +9,7 @@
 /개선사항: 이용자가 바라는 점을 DB에 남깁니다(개발자가 `erbot feedback`으로 봄, feedback.py).
 """
 
+import asyncio
 import io
 import logging
 import time
@@ -67,7 +68,7 @@ def register_commands(bot: "ErBot") -> None:
             raise
         finally:
             event.ms = round((time.monotonic() - start) * 1000)
-            bot.usage.record(event)
+            await asyncio.to_thread(bot.usage.record, event)
 
     @tree.command(name="전적", description="닉네임의 이번 시즌 랭크와 최근 20게임 카드 (채널에 공개)")
     @app_commands.rename(nickname="닉네임")

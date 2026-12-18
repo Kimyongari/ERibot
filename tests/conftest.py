@@ -21,7 +21,7 @@ def sample_html() -> str:
 def dictionary() -> EntityDictionary:
     return EntityDictionary(
         characters={"테스트맨": 101},
-        items={"시험의 팔찌": 2001, "시험 반지": 2002},
+        items={"시험의 팔찌": 2001, "시험 반지": 2002, "시험 반지-진홍": 2003},
         traits={"시험 특성": 7001},
         skills={"시험 타격": 101},
     )
