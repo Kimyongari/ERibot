@@ -680,7 +680,7 @@ def _rich_player(rng, char: int, weapon: int, rank: int, *, credit_bonus: float 
 
 
 def test_play_diagnosis_report(meta_db, monkeypatch):
-    """분석 리포트: RP 구조(생존 + 처치 - 입장료), 플레이스타일, RP 영향이 큰 순서의 요인, 올리는 방법."""
+    """분석 리포트: RP 구조(생존 + 처치 - 입장료), 플레이스타일, RP 영향률이 높은 순서의 요인, 올리는 방법."""
     import random
     from dataclasses import replace
 
@@ -728,12 +728,13 @@ def test_play_diagnosis_report(meta_db, monkeypatch):
     assert len(text) < 1900                                                      # 디스코드 메시지 하나에 들어감
     rp = text[text.index("**💰 RP가 벌리는 곳, 새는 곳**"):text.index("**🎭 플레이스타일: ")]
     assert "- 생존 점수 **" in rp and "- 처치 점수 **" in rp and "팀 킬 " in rp and "- 입장료 **-45** → 순 **" in rp
-    style = text[text.index("**🎭 플레이스타일: "):text.index("**📊 RP 영향이 큰 순서로 본 내 위치**")]
+    style = text[text.index("**🎭 플레이스타일: "):text.index("**📊 RP 영향률이 높은 순서로 본 내 위치**")]
     assert "- 점수 출처: **" in style and "- 기복: **" in style and "- 교전 시점: **" in style
     assert "- 킬 관여: **" in style
-    main = text[text.index("**📊 RP 영향이 큰 순서로 본 내 위치**"):text.index("**🎯 RP 올리려면**")]
-    assert "🔴 8분 크레딧 **" in main and "하위 약" in main and "· 영향 큼" in main
-    assert " RP\n" not in main and "괄호는 같은 실험체·같은 점수대 평균" in main      # 'N RP' 숫자 대신 큼·보통·작음
+    main = text[text.index("**📊 RP 영향률이 높은 순서로 본 내 위치**"):text.index("**🎯 RP 올리려면**")]
+    assert "🔴 8분 크레딧 **" in main and "하위 약" in main and "· RP 영향률 높음 (" in main
+    assert " RP\n" not in main and "괄호는 같은 실험체·같은 점수대 평균" in main      # 'N RP' 대신 영향률 점수
+    assert "판당 RP 차이를 100점 만점으로 매긴 점수 (높음 50점 이상 · 보통 25점 이상)" in main
     assert "분당 시야 점수" not in main and "분당 딜" not in main               # 참고 지표는 리포트에 싣지 않음
     order = [line.split(" ")[2] for line in main.splitlines() if line[:1].isdigit()]
     assert len(order) >= 3
@@ -762,6 +763,7 @@ def test_play_diagnosis_report(meta_db, monkeypatch):
                                                      "일반", 20), "일반").report
     assert "💰" not in normal and "🎭" not in normal and "**🎯 먼저 해 볼 것**" in normal
     assert normal.startswith("**닉 · 일반 최근 20판**")
+    assert "· 등수 영향률 " in normal and "평균 등수 차이를 100점 만점으로 매긴 점수" in normal
 
 
 def test_parse_role_aliases():
@@ -958,6 +960,9 @@ def test_metrics_are_chosen_and_weighted_by_role():
     assert got["team_heal_pm"].verdict == "보완" and not got["team_heal_pm"].reference
     assert "cc_pm" in got and got["cc_pm"].role == "Supporter"
     assert diagnosis.role_basis(support, roles) == "지원가"
+    low_cc = [match(1, 300, heal=400, cc=1.0) for _ in range(8)]         # 군중 제어만 뚜렷하게 낮음(영향률 20점)
+    got = {x.factor.key: x for x in diagnosis.evaluate(grid, weights, low_cc, roles)}
+    assert got["cc_pm"].clear and got["cc_pm"].verdict == "보완 경향"    # 영향률이 낮은 지표는 🔴까지 주지 않음
 
     dealer = [match(2, 600, cc=0.5) for _ in range(8)]
     got = {x.factor.key: x for x in diagnosis.evaluate(grid, weights, dealer, roles)}
