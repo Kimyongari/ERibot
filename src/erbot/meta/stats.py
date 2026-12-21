@@ -26,7 +26,15 @@ SUB_SINCE = "2026-12-09"   # 부특성을 모으기 시작한 날(그 전 경기
 # 최종 장비는 탈락한 순간의 장비라, 일찍 탈락한 판의 중간 장비(에픽 등)가 섞이면 '승률 0%대 장비'처럼 보입니다.
 FINAL_GRADES = ("Legend", "Mythic")
 # 늦게 나오는 특수 재료: VF 혈액 샘플, 운석, 미스릴, 포스 코어, 생명의 나무
-LATE_MATERIALS = {401401, 401209, 401304, 401403, 401208}
+MATERIAL_KO = {401401: "VF 혈액 샘플", 401209: "운석", 401304: "미스릴", 401403: "포스 코어", 401208: "생명의 나무"}
+LATE_MATERIALS = set(MATERIAL_KO)
+LATE_TAG = "[후반 재료 장비"   # 빌드 줄에 붙는 표시의 앞부분: '[후반 재료 장비: 운석]'
+BLOOD_SAMPLE = 401401   # VF 혈액 샘플. 이 재료가 들어간 장비를 플레이어들은 '혈템'(혈무기·혈장비)이라고 부름
+# builds(material=...)에 쓰는 말 -> 재료 코드
+MATERIAL_ALIASES = {"혈템": 401401, "혈": 401401, "혈액": 401401, "혈액샘플": 401401, "vf혈액샘플": 401401,
+                    "혈무기": 401401, "혈장비": 401401, "운석": 401209, "운석템": 401209,
+                    "미스릴": 401304, "미스릴템": 401304, "포스코어": 401403, "포코": 401403, "포코템": 401403,
+                    "생명의나무": 401208, "생나": 401208, "생나템": 401208}
 BASE_WIN, BASE_TOP3, BASE_RANK = 0.125, 0.375, 4.5
 MIN_GAMES = 30          # 이보다 적으면 순위·비교에서 빼고 "표본 적음"이라고 씀
 LATEST_MIN_GAMES = 500  # 새 패치가 이만큼 모이기 전에는 직전 패치를 기본으로 씀
@@ -463,7 +471,8 @@ class MetaStats:
         return self.gd.trait_name(code) if kind == "trait" else self.gd.item_name(code)
 
     def builds(self, name: str, kind: str = "first", slot: str | None = "무기", version: str | None = None,
-               min_rp: int | None = None, weapon: str | None = None, limit: int = 8, tier: str | None = None) -> str:
+               min_rp: int | None = None, weapon: str | None = None, limit: int = 8, tier: str | None = None,
+               material: str | None = None) -> str:
         scope = self.scope(version, min_rp, tier)
         if isinstance(scope, str):
             return scope
@@ -475,6 +484,12 @@ class MetaStats:
         wcode = self.weapon(weapon)
         if isinstance(wcode, str):
             return wcode
+        mcode = None
+        if material:
+            mcode = MATERIAL_ALIASES.get(re.sub(r"\s+", "", material).lower())
+            if mcode is None:
+                return "material은 혈템(VF 혈액 샘플), 운석, 미스릴, 포스 코어, 생명의 나무 가운데 하나로 주세요."
+            kind = "final"   # 후반 재료 장비는 완성 장비라 최종 장비에서 찾음
         if kind == "trait":
             slots = [0]
         elif kind == "sub":
@@ -516,6 +531,13 @@ class MetaStats:
         grade_sql = (" AND code IN (SELECT code FROM gd_item WHERE grade = ANY(%s))" if kind == "final" else "")
         grade_params = [list(FINAL_GRADES)] if kind == "final" else []
         per_slot = limit if len(slots) == 1 else 3
+        if mcode is not None:
+            made = sorted(c for c, ms in self.late_materials.items() if mcode in ms)
+            mname = self._material_label(mcode)
+            out.append(f"  ({mname} 재료가 들어간 장비만 추렸습니다)")
+            grade_sql += " AND code = ANY(%s)"
+            grade_params.append(made)
+            per_slot = limit
         for s in slots:
             rows = self.db.execute(
                 "SELECT code, sum(games) games, sum(wins) wins, sum(top3) top3, sum(rank_sum) rank_sum"
@@ -529,7 +551,7 @@ class MetaStats:
             if not rows:
                 out.append("  기록 없음")
             for r in rows:
-                late = " [후반 재료 장비]" if kind not in ("trait", "sub") and r["code"] in self.late_items else ""
+                late = self._late_tag(r["code"]) if kind not in ("trait", "sub") else ""
                 out.append(f"  - {self._code_name(kind, r['code'])}{late}: 채택 {pct(r['games'] / char_games)}"
                            f" ({r['games']:,}판) · 승률 {pct(r['wins'] / r['games'])}"
                            f" · TOP3 {pct(r['top3'] / r['games'])} · 평균 {r['rank_sum'] / r['games']:.2f}등")
@@ -542,28 +564,50 @@ class MetaStats:
                        " '생존 보정' 줄(같은 시점까지 산 사람끼리 비교)을 기준으로 보세요.")
         elif kind == "trait":
             out.append("  부특성(묶음마다 2개)은 kind='sub'로 따로 봅니다.")
-        elif any("[후반 재료 장비]" in r_line for r_line in out):
-            out.append("  [후반 재료 장비]는 VF 혈액 샘플·운석·미스릴·포스 코어·생명의 나무가 들어가"
+        elif any(LATE_TAG in r_line for r_line in out):
+            out.append(f"  {LATE_TAG}: ...]는 VF 혈액 샘플·운석·미스릴·포스 코어·생명의 나무가 들어가"
                        " 늦게 완성되는 장비라"
                        " 오래 살아남은 판에만 나와 승률이 높게 보입니다.")
+        if any("혈템" in r_line for r_line in out):
+            out.append("  '혈템'(혈무기·혈장비)은 VF 혈액 샘플이 들어간 장비를 부르는 말입니다."
+                       " 이름에 '혈'이 들어간 장비라는 뜻이 아닙니다.")
         out.append(self.footer(scope))
         return "\n".join(out)
 
     @cached_property
-    def late_items(self) -> set[int]:
-        """레시피 어딘가에 후반 재료(LATE_MATERIALS)가 들어가는 장비 코드."""
+    def late_materials(self) -> dict[int, tuple[int, ...]]:
+        """장비 코드 -> 레시피 어딘가에 들어가는 후반 재료(LATE_MATERIALS) 코드들. 없는 장비는 빠집니다."""
         recipe = {r[0]: (r[1], r[2]) for r in self.db.execute("SELECT code, material1, material2 FROM gd_item")}
-        memo: dict[int, bool] = {}
+        memo: dict[int, frozenset[int]] = {}
 
-        def late(code: int, depth: int = 0) -> bool:
+        def used(code: int, depth: int = 0) -> frozenset[int]:
             if code in LATE_MATERIALS:
-                return True
+                return frozenset((code,))
             if code in memo or depth > 8:
-                return memo.get(code, False)
-            memo[code] = any(m and late(m, depth + 1) for m in recipe.get(code, ()))
+                return memo.get(code, frozenset())
+            memo[code] = frozenset()   # 돌고 도는 레시피 막기
+            memo[code] = frozenset().union(*(used(m, depth + 1) for m in recipe.get(code, ()) if m))
             return memo[code]
 
-        return {c for c in recipe if c not in LATE_MATERIALS and late(c)}
+        return {c: tuple(sorted(ms)) for c in recipe if c not in LATE_MATERIALS and (ms := used(c))}
+
+    @cached_property
+    def late_items(self) -> set[int]:
+        """레시피 어딘가에 후반 재료가 들어가는 장비 코드."""
+        return set(self.late_materials)
+
+    def _material_label(self, code: int) -> str:
+        name = MATERIAL_KO[code]
+        return f"혈템(= {name})" if code == BLOOD_SAMPLE else name
+
+    def _late_tag(self, item: int) -> str:
+        """' [후반 재료 장비: 혈템(= VF 혈액 샘플)]'. 어느 재료인지 적어야 혈템·운석템을 가려 답할 수 있습니다
+        (전에는 재료 없이 '[후반 재료 장비]'라고만 적어, 혈무기를 묻는 질문에 이름에 '혈'이 든 장비를 찾았음)."""
+        ms = self.late_materials.get(item)
+        if not ms:
+            return ""
+        blood_first = sorted(ms, key=lambda m: m != BLOOD_SAMPLE)
+        return f" {LATE_TAG}: {'·'.join(self._material_label(m) for m in blood_first)}]"
 
     def _survival_adjusted(self, scope: Scope, character: int, weapon: int | None, slot: int, item: int) -> str | None:
         """그 장비를 가진 사람 대부분(90%)이 살아 있던 시점까지 산 같은 실험체 플레이어끼리, 보유 vs 미보유."""

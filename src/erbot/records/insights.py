@@ -10,10 +10,11 @@ from dataclasses import dataclass
 from erbot.common.db import Database
 from erbot.gamedata.repository import GameData
 from erbot.records.service import MatchRecord
+from erbot.records.views import final_items_line
 
 RP_WINDOW = 1000
 FIT_GAP = 0.5        # 같은 점수대 같은 실험체 평균 등수보다 이만큼 좋거나 나쁘면 '잘 맞음'/'안 맞음'
-FIT_MIN_GAMES = 5    # 실험체 궁합을 말하는 최소 판수(그 아래는 수치만)
+FIT_MIN_GAMES = 8    # 실험체 궁합을 말하는 최소 판수(그 아래는 수치만). 5판으로는 '안 맞음'이 운에 좌우됨
 BEST_MIN_SHARE = 0.05   # '성적이 가장 좋은 선택'은 그 점수대 채택 5% 이상인 것만(드문 선택의 운을 거름)
 BEST_MIN_GAMES = 50
 BEST_GAP = 0.1       # 성적 1위가 가장 많이 쓰는 선택보다 평균 등수로 이만큼은 좋아야 따로 보여 줌
@@ -119,12 +120,13 @@ def _first_weapon(m: MatchRecord) -> int | None:
 
 
 def build_review(db: Database, gd: GameData, matches: list[MatchRecord], patch: str,
-                 rp: int | None) -> tuple[str | None, list[str], list[str]]:
-    """(주 실험체 이름, 근거 자료 줄, 바꾸라는 제안). 제안이 비어 있으면 지금 빌드가 같은 점수대 정석입니다."""
+                 rp: int | None, character: int | None = None) -> tuple[str | None, list[str], list[str]]:
+    """(실험체 이름, 근거 자료 줄, 바꾸라는 제안). 제안이 비어 있으면 지금 빌드가 같은 점수대 정석입니다.
+    character를 주면 그 실험체를, 없으면 가장 많이 한 실험체를 봅니다."""
     counts = Counter(m.character_code for m in matches if m.character_code)
     if not counts:
         return None, [], []
-    code, n_main = counts.most_common(1)[0]
+    code, n_main = (character, counts.get(character, 0)) if character else counts.most_common(1)[0]
     mine = [m for m in matches if m.character_code == code]
     if n_main < 3:
         return None, [], []
@@ -147,7 +149,7 @@ def build_review(db: Database, gd: GameData, matches: list[MatchRecord], patch: 
          char_games),
     ]
     cname = gd.character_name(code)
-    lines = [f"[주 실험체 빌드: {cname}] 내 선택 / 같은 점수대 {cname}의 선택과 성적"]
+    lines = [f"[{'실험체' if character else '주 실험체'} 빌드: {cname}] 내 선택 / 같은 점수대 {cname}의 선택과 성적"]
     changes: list[str] = []
     for label, kind, slot, picks, name_of, total in dims:
         if not picks or not total:
@@ -180,7 +182,11 @@ def build_review(db: Database, gd: GameData, matches: list[MatchRecord], patch: 
         lines.append(f"  → {suggestion}")
         if not suggestion.startswith(KEEP):
             changes.append(f"{label}: {suggestion.removeprefix('제안: ')}")
-    return (cname, lines, changes) if len(lines) > 1 else (None, [], [])
+    if len(lines) == 1:
+        return None, [], []
+    if final := final_items_line(mine, cname):
+        lines.append("- 내 " + final.split("  ←")[0].removeprefix(f"{cname} "))
+    return cname, lines, changes
 
 
 KEEP = "제안: 지금 선택이 같은 점수대 정석·성적 상위라 그대로 유지"

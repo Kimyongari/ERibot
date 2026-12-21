@@ -84,7 +84,7 @@ async def _mode_matches(nickname: str, mode: str, count: int) -> str:
 @mcp.tool()
 async def get_ranked_matches(nickname: str, count: int = 20) -> str:
     """닉네임의 이번 시즌 최근 랭크 경기(최대 20판): 시즌 요약, 평균 순위·TOP3·TK·딜·RP 합계, 순위 흐름,
-    많이 한 실험체, 칸별 첫 장비, 경기 목록(경기 번호 포함). 'OO 최근 전적'."""
+    많이 한 실험체(3명까지)의 칸별 첫 장비·최종 장비, 경기 목록(경기 번호 포함). 'OO 최근 전적'."""
     return await _mode_matches(nickname, "랭크", count)
 
 
@@ -101,13 +101,17 @@ async def get_cobalt_matches(nickname: str, count: int = 20) -> str:
 
 
 @mcp.tool()
-async def analyze_player_style(nickname: str, mode: Mode = "랭크", view: View = "리포트") -> str:
+async def analyze_player_style(nickname: str, mode: Mode = "랭크", view: View = "리포트",
+                               character: str | None = None) -> str:
     """닉네임의 이번 시즌 최근 경기(최대 40판) 플레이 분석. 'OO 분석해줘', 'OO 평가해줘', 'OO 피드백',
     'OO 플레이스타일'.
     내용: RP가 벌리고 새는 곳(생존 점수 + 처치 점수 - 입장료를 같은 점수대 평균과 비교), 플레이스타일, RP와 관련 큰
     요인별 내 위치, RP 올리는 방법, 실험체 궁합, 주 실험체 빌드, 죽는 패턴.
     view: '리포트'(기본)는 완성된 분석 글이라 그대로 전달됩니다. '자료'는 한 부분만 물을 때(약점만, 빌드만, 왜 점수가
     안 오르는지)나 두 사람을 견줄 때 고르고, 필요한 줄만 골라 답합니다.
+    character: 빌드 점검을 그 실험체로 합니다(없으면 가장 많이 한 실험체). 'OO 피오라 빌드 괜찮아'처럼 실험체를 짚어
+    빌드를 물을 때 view='자료'와 함께 씁니다. 자료의 [실험체 빌드] 절에 내 선택과 같은 점수대 선택·성적,
+    내 최종 장비가 나옵니다.
     mode는 일반·코발트를 요청할 때만(코발트는 승률 기준 성향 분석)."""
     from erbot.common import DIRECT_PREFIX
     from erbot.records.diagnosis import diagnose
@@ -117,7 +121,7 @@ async def analyze_player_style(nickname: str, mode: Mode = "랭크", view: View 
         service = _service()
         report = await service.mode_report(nickname, mode, 20 if mode == "코발트" else DIAGNOSIS_GAMES)
         db = _mode_db(mode)
-        result = diagnose(db, report, mode) if mode != "코발트" else None
+        result = diagnose(db, report, mode, character) if mode != "코발트" else None
         if result is None:
             return analyze_style(db, report, mode)
         if view == "자료":

@@ -117,6 +117,45 @@ def first_items_line(matches: list[MatchRecord], character: str) -> str | None:
     return f"{character} 칸별 첫 장비(최근 {len(ms)}판 중 가장 많이): " + ", ".join(parts) if parts else None
 
 
+FINAL_GRADES = ("Legend", "Mythic")
+FINAL_SLOTS = ("무기", "옷", "머리", "팔", "다리")
+
+
+def final_items(m: MatchRecord) -> dict[str, str]:
+    """칸 -> 그 판을 끝낼 때 끼고 있던 전설 이상 완성 장비. 일찍 탈락해 중간 장비(영웅 이하)였던 칸은 뺍니다."""
+    equipment = (m.raw or {}).get("equipment") or {}
+    out = {}
+    for i, slot in enumerate(FINAL_SLOTS):
+        code = equipment.get(str(i))
+        if code and code in m.item_codes and m.item_grades[m.item_codes.index(code)] in FINAL_GRADES:
+            out[slot] = m.items[m.item_codes.index(code)]
+    return out
+
+
+def final_items_line(matches: list[MatchRecord], character: str) -> str | None:
+    """그 실험체로 한 판들의 칸별 최종 장비(전설 이상 완성 장비 가운데 가장 많이 낀 것)."""
+    ms = [m for m in matches if m.character == character]
+    finals = [final_items(m) for m in ms]
+    parts = []
+    for slot in FINAL_SLOTS:
+        counts = Counter(f[slot] for f in finals if f.get(slot))
+        if counts:
+            name, n = counts.most_common(1)[0]
+            parts.append(f"{slot} {name} {n}/{len(ms)}")
+    if not parts:
+        return None
+    return (f"{character} 칸별 최종 장비(전설 이상 완성 장비, 최근 {len(ms)}판 중 가장 많이): " + ", ".join(parts)
+            + "  ← 최종 장비 통계(get_character_builds kind='final')와는 이 줄로 비교")
+
+
+def build_lines(matches: list[MatchRecord], characters: list, limit: int = 3) -> list[str]:
+    """많이 한 실험체(3명까지)의 첫 장비·최종 장비 줄. 묻는 실험체가 주 실험체가 아니어도 답할 수 있게 합니다."""
+    out = []
+    for c in characters[:limit]:
+        out += [line for line in (first_items_line(matches, c.name), final_items_line(matches, c.name)) if line]
+    return out
+
+
 def render_report(report: PlayerReport) -> str:
     """LLM 도구 결과용 전체 텍스트."""
     r = report.season_recent
@@ -130,10 +169,8 @@ def render_report(report: PlayerReport) -> str:
                          f" RP 합계 {signed(r.rp_change)}{split}")
             lines.append(f"순위 흐름(최신순): {' '.join(map(str, r.ranks))}")
             lines.append("이번 시즌 최근 많이 한 실험체: " + ", ".join(
-                f"{c.name} {c.games}판 {c.wins}승 평균 #{c.avg_rank:.1f}" for c in r.characters[:3]))
-            if r.characters and (fl := first_items_line(
-                    [m for m in report.matches if m.season_id in (None, sid)], r.characters[0].name)):
-                lines.append(fl)
+                f"{c.name} {c.games}판(1등 {c.wins}번) 평균 #{c.avg_rank:.1f}" for c in r.characters[:3]))
+            lines += build_lines([m for m in report.matches if m.season_id in (None, sid)], r.characters)
         else:
             lines.append(f"최근 {len(report.matches)}경기는 모두 지난 시즌 경기입니다.")
     lines.append(render_matches(report.nickname, report.matches, sid))
@@ -162,10 +199,10 @@ def render_mode_report(report: PlayerReport, wanted: int = 20) -> str:
         gain = f", RP 합계 {signed(r.rp_change)}" if mode == "랭크" else ""
         lines.append(f"요약: {recent_line(r)}{gain}  (순위는 3인 1팀의 팀 순위)")
         lines.append(f"순위 흐름(최신순): {' '.join(map(str, r.ranks))}")
+    # 8팀 가운데 1등만 승리라 랭크·일반에서는 '0승 9패'가 아니라 '1등 0번'으로 씁니다(전패라고 옮겨 쓰는 일을 막음)
     lines.append("많이 한 실험체: " + ", ".join(
-        f"{c.name} {c.games}판({win_loss(c.wins, c.games - c.wins)})"
-        + ("" if mode == "코발트" else f" 평균 #{c.avg_rank:.1f}") for c in r.characters[:3]))
-    if r.characters and (fl := first_items_line(ms, r.characters[0].name)):
-        lines.append(fl)
+        f"{c.name} {c.games}판" + (f"({win_loss(c.wins, c.games - c.wins)})" if mode == "코발트"
+                                   else f"(1등 {c.wins}번) 평균 #{c.avg_rank:.1f}") for c in r.characters[:3]))
+    lines += build_lines(ms, r.characters)
     lines.append(render_matches(report.nickname, ms, report.season.season_id))
     return "\n".join(lines)

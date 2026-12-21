@@ -413,7 +413,37 @@ def test_final_builds_survival_adjusted_and_late_items(meta_db):
     stats = MetaStats(meta_db)
     assert 200 in stats.late_items
     text = stats.builds("다른맨", kind="final", slot="무기")
-    assert "시험 투척기 [후반 재료 장비]" in text and "생존 보정 승률:" in text
+    assert "시험 투척기 [후반 재료 장비: 혈템(= VF 혈액 샘플)]" in text and "생존 보정 승률:" in text
+    assert "이름에 '혈'이 들어간 장비라는 뜻이 아닙니다" in text          # 혈무기를 이름으로 찾지 않게
+    blood = stats.builds("다른맨", slot="전체", material="혈무기")       # 재료로 추리면 최종 장비에서 그 장비만
+    assert "시험 투척기" in blood and "혈템(= VF 혈액 샘플) 재료가 들어간 장비만" in blood
+    assert "시험 투척기" not in stats.builds("다른맨", slot="무기", material="운석")
+    assert "material은" in stats.builds("다른맨", material="없는재료")
+
+
+def test_tips_put_early_exits_first_and_final_items_are_listed():
+    """초반 탈락이 뚜렷이 많으면 그것이 첫 조언이고(교전에 더 합류하라는 조언 대신), 전적에 최종 장비 줄이 붙습니다."""
+    from types import SimpleNamespace
+
+    from erbot.records import diagnosis, views
+
+    phases = [("초반(9분 전)", 10, 35, 0.14, 2.6), ("미들 전반(9~13분)", 5, 35, 0.2, -0.8)]
+    tips = diagnosis._tips(None, [], [], [], phases)
+    assert tips[0].startswith("9분 전에 끝나는 판부터 줄이세요. 탈락한 35판 중 10판(29%)") and "평균 14%" in tips[0]
+    calm = diagnosis._tips(None, [], [], [], [("초반(9분 전)", 5, 35, 0.14, 0.1)])
+    assert "뚜렷하게 뒤처지는 요인이 없어요" in calm[0]
+
+    def match(character, weapon, grade):
+        return SimpleNamespace(character=character, raw={"equipment": {"0": 1, "4": 2}}, item_codes=[1, 2],
+                               items=[weapon, "부츠"], item_grades=[grade, "Epic"], first_items={"무기": "첫검"})
+
+    ms = [match("피오라", "노스페라투", "Mythic"), match("피오라", "레드 팬서", "Epic"),
+          match("재키", "도끼", "Legend")]
+    line = views.final_items_line(ms, "피오라")
+    assert "피오라 칸별 최종 장비(전설 이상 완성 장비, 최근 2판 중 가장 많이): 무기 노스페라투 1/2" in line
+    assert "다리" not in line                                             # 영웅 등급은 완성 장비가 아니라 뺌
+    chars = [SimpleNamespace(name="재키"), SimpleNamespace(name="피오라")]
+    assert sum("최종 장비" in x for x in views.build_lines(ms, chars)) == 2   # 주 실험체가 아니어도 줄이 나옴
 
 
 def test_player_style(meta_db):

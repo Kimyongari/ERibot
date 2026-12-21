@@ -9,7 +9,7 @@
 
 import re
 
-from erbot.gamedata.constants import MASTERY_KO
+from erbot.gamedata.constants import MASTERY_KO, WEAPON_ENUM_KO
 from erbot.meta.stats import MIN_GAMES, SUB_SINCE, MetaStats, patch_mark, pct
 
 MAX_OPTIONS = 4
@@ -33,6 +33,23 @@ def _resolve(stats: MetaStats, name: str) -> tuple[str, list[int], str] | str:
     if partial:
         return f"'{name}'에 맞는 장비·특성이 여럿입니다: {', '.join(partial[:8])}"
     return f"'{name}'은(는) 장비나 특성 이름이 아닙니다."
+
+
+def _unusable_weapons(stats: MetaStats, character: int,
+                      conds: list[tuple[str, list[int], str]]) -> list[tuple[str, str]]:
+    """비교에 넣은 장비 가운데 이 실험체의 무기군이 아닌 무기: (장비 이름, 그 무기군 이름)."""
+    usable = set(stats.gd.character_weapons(character))
+    codes = {c: name for kind, cs, name in conds if kind == "item" for c in cs}
+    if not codes or not usable:
+        return []
+    rows = stats.db.execute("SELECT code, weapon_type FROM gd_item WHERE kind = 'ItemWeapon' AND code = ANY(%s)",
+                            (list(codes),)).fetchall()
+    out = {}
+    for r in rows:
+        kind_ko = WEAPON_ENUM_KO.get(r[1], r[1])
+        if kind_ko and kind_ko not in usable:
+            out[codes[r[0]]] = kind_ko
+    return sorted(out.items())
 
 
 def _line(label: str, row, base_games: int) -> str:
@@ -96,6 +113,7 @@ def compare_builds(stats: MetaStats, character: str, options: list[str], weapon:
                 return r
             conds.append(r)
         parsed.append((" + ".join(c[2] for c in conds), conds))
+    unusable = _unusable_weapons(stats, code, [c for _, conds in parsed for c in conds])
     uses_sub = any(kind == "trait" for _, conds in parsed for kind, _, _ in conds)
 
     where = " FROM mt_player p JOIN mt_game g USING (game_id) WHERE g.patch = ANY(%s) AND p.character = %s"
@@ -139,6 +157,9 @@ def compare_builds(stats: MetaStats, character: str, options: list[str], weapon:
         row = stats.db.execute(agg + where + sql, params + extra).fetchone()
         results.append((label, row))
         out.append(_line(label, row, base[0]))
+    for item, kind_ko in unusable:
+        out.append(f"({item}은(는) {kind_ko} 무기라 {cname}은(는) 낄 수 없습니다. 기록이 없는 것은 그래서입니다."
+                   f" {cname}의 무기를 찾으려면 get_character_builds를 쓰세요)")
     if len(results) >= 2:
         out.append(_verdict(results))
     out.append(f"📊 표본: 에리봇이 모은 {stats.mode_label} 경기 단위 기록")

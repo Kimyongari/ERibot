@@ -73,6 +73,11 @@ class GameReview:
         return self.gd.character_name(row[0]) if row else english
 
     # --- 메타 통계 비교 ---------------------------------------------------
+    def _has_patch(self, patch: str) -> bool:
+        """그 패치의 요약 통계가 한 줄이라도 있는지(지난 패치는 지워져 없음)."""
+        row = self.db.execute("SELECT 1 FROM mt_char_summary WHERE patch = %s LIMIT 1", (patch,)).fetchone()
+        return row is not None
+
     def _baseline(self, patch: str, character: int, weapon: int, rp: int | None) -> Baseline | None:
         """같은 패치·실험체·무기, 비슷한 RP 구간 평균. 표본이 적으면 RP 전체로 넓힙니다."""
         ranges = []
@@ -223,9 +228,12 @@ class GameReview:
             rank_line += (f" | RP {rp:,}({tier_of(rp, cut)}) → {after:,} ({me.get('mmrGain') or 0:+d}:"
                           f" 경기 점수 {me.get('mmrGainInGame', 0):+d}, 입장료 {me.get('mmrLossEntryCost', 0):+d})")
         out.append(rank_line)
-        out.append(f"- 전투: TK {me.get('teamKill', 0)} / K {me.get('playerKill', 0)}"
-                   f" / A {me.get('playerAssistant', 0)}"
-                   f" / 데스 {me.get('playerDeaths', 0)} | 딜 {me.get('damageToPlayer', 0):,}"
+        # TK는 팀 전체가 올린 킬입니다. 'TK 15 / K 2'를 "처치 15회"로 옮겨 쓰는 일이 있어 뜻을 풀어 적습니다
+        tk, kills, assists = me.get("teamKill", 0), me.get("playerKill", 0), me.get("playerAssistant", 0)
+        involved = f"(팀 킬 {tk}회 중 {kills + assists}회에 관여)" if tk else ""
+        out.append(f"- 전투: 본인 킬 {kills} · 어시스트 {assists} · 데스 {me.get('playerDeaths', 0)}"
+                   f" | 팀 킬(TK, 팀 전체가 올린 킬) {tk} {involved}".rstrip()
+                   + f" | 딜 {me.get('damageToPlayer', 0):,}"
                    f" | 받은 피해 {me.get('damageFromPlayer', 0):,} | 회복 {me.get('healAmount', 0):,}"
                    f" | CC {me.get('ccTimeToPlayer', 0):.0f}초")
         out.append(f"- 성장: 야생동물 {me.get('monsterKill', 0)}마리 | 크레딧 획득 {me.get('totalGainVFCredit', 0):,}"
@@ -275,7 +283,10 @@ class GameReview:
         rp = rp if ranked_squad else None
         base = self._baseline(patch, char, weapon, rp)
         out.append("\n[같은 실험체 평균과 비교]")
-        if base is None:
+        no_patch = base is None and not self._has_patch(patch)
+        if no_patch:
+            out.append(f"- {patch} 패치는 에리봇에 비교 자료가 없습니다(지난 패치라 앞으로도 생기지 않습니다).")
+        elif base is None:
             out.append(f"- {cname}({wname})는 {patch} 패치 표본이 {MIN_SAMPLE}판보다 적어 비교하지 않습니다.")
         else:
             if self.cobalt:
@@ -309,4 +320,9 @@ class GameReview:
             gd.item_name(final[str(s)]) + (f"({grade_ko[grades[str(s)]]})" if grades.get(str(s)) in grade_ko else "")
             for s in range(len(SLOTS)) if final.get(str(s))))
         out.append(f"\n(첫 장비 = 칸마다 처음 낀 에픽 이상 장비. 표본은 에리봇이 모은 {mode} 경기입니다)")
+        if base is None:
+            out.append("[답할 때] 이 판은 비교할 통계가 없습니다. 위 기록과 '같은 판 비교'로 말할 수 있는 것만 쓰고,"
+                       " 근거 없는 '아쉬운 점'·'다음 판에 해 볼 것'은 만들지 않습니다(그 항목을 빼고,"
+                       " 비교 자료가 없어 기록만 정리했다고 한 줄로 밝힘)."
+                       + (" '통계가 아직 없다'고 하지 않습니다." if no_patch else ""))
         return "\n".join(out)

@@ -109,13 +109,18 @@ def get_character_stats(name: str, version: Version = None, min_rp: int | None =
 def get_character_builds(name: str, kind: Literal["first", "final", "trait", "sub"] = "first",
                          slot: str | None = "무기",
                          version: Version = None, min_rp: int | None = None, weapon: str | None = None,
-                         limit: int = 8, tier: str | None = None, mode: Mode = "랭크") -> str:
+                         limit: int = 8, tier: str | None = None, mode: Mode = "랭크",
+                         material: str | None = None) -> str:
     """실험체 빌드 채택률과 성적. kind: first(칸별 처음 낀 영웅 이상 = 첫템), final(최종 전설 이상 장비),
     trait(주 특성: 와류·증폭 드론 등), sub(부특성: 서큘러 시스템·철갑탄 등, 묶음별 2개).
     slot: 무기/옷/머리/팔/다리/'전체'(first·final만). weapon으로 무기군을 좁힘.
-    '루치아 첫템' -> kind='first', slot='무기'."""
+    material: 그 재료가 들어간 완성 장비만 추림('혈템'(= VF 혈액 샘플)·'운석'·'미스릴'·'포스 코어'·'생명의 나무').
+    최종 장비 줄에는 어느 후반 재료가 들어가는지 적혀 있습니다([후반 재료 장비: 혈템 ...]).
+    '루치아 첫템' -> kind='first', slot='무기'. '이바 혈무기' -> material='혈템', slot='무기'.
+    '피오라 혈장비(혈템) 뭐가 좋아' -> material='혈템', slot='전체'."""
     return _guard(_ranked_or_normal, mode, name, version, min_rp, tier,
-                  lambda st, v, rp, t: st.builds(name, kind, slot, v, rp, weapon, max(1, min(limit, 15)), t))
+                  lambda st, v, rp, t: st.builds(name, kind, slot, v, rp, weapon, max(1, min(limit, 15)), t,
+                                                 material))
 
 
 @mcp.tool()

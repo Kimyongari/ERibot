@@ -17,6 +17,7 @@
 """
 
 import math
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 
@@ -71,6 +72,7 @@ LEVEL_GAP = 0.08       # 번 점수가 같은 점수대보다 이 비율 넘게 
 SWING_HIGH, SWING_LOW = 1.2, 0.8     # 판별 RP 흔들림이 같은 점수대의 이 배수면 기복 큼·꾸준함
 SWING_MIN_GAMES = 15
 LOW_RANK = 6           # 이 등수부터 하위권으로 묶어 손실을 따로 셈
+EARLY_OUT_GAP = 0.08   # 초반 탈락 비율이 같은 점수대보다 이만큼(8%p)은 높아야 첫 조언으로 올림
 LOBBY_LOW = 3 / 8      # 8팀 중 6~8등은 늘 세 팀이라, 하위권으로 끝날 비율의 로비 평균은 고정값
 REPORT_FACTORS = 6     # 리포트에 싣는 요인 줄 수(표시가 붙은 요인은 넘어도 모두 실음)
 ALL_MINUTES = range(0, 99)
@@ -550,9 +552,27 @@ def _character_tip(fits: list[CharacterFit]) -> str | None:
             f"{_signed(good.rp_sum / good.games)}) 성적이 좋아요. 점수를 올릴 때는 {good.name} 비중을 늘려 보세요")
 
 
-def _tips(s: Structure | None, weak: list[Finding], strong: list[Finding], fits: list[CharacterFit]) -> list[str]:
+def _early_out(phases: list[tuple[str, int, int, float, float]]) -> tuple[int, int, float] | None:
+    """초반(PHASES의 첫 구간)에 끝난 판이 같은 점수대보다 많으면 (내 판수, 탈락한 판수, 기준 비율).
+    '죽는 패턴' 줄이 초반 탈락을 싣는 기준(TREND_Z)과 같게 해서, 리포트에 보이는 숫자와 조언이 어긋나지 않게 합니다."""
+    if not phases:
+        return None
+    _, mine, n, base, z = phases[0]
+    return (mine, n, base) if z > TREND_Z and mine / n - base >= EARLY_OUT_GAP else None
+
+
+def _tips(s: Structure | None, weak: list[Finding], strong: list[Finding], fits: list[CharacterFit],
+          phases: list[tuple[str, int, int, float, float]] = ()) -> list[str]:
     tips = []
-    if s is not None:
+    early = _early_out(list(phases))
+    if early:
+        # 일찍 전멸하는 판이 많은 사람에게 "교전에 더 합류하세요"라고 하면 거꾸로 가는 조언이 됩니다.
+        # 이럴 때는 생존·처치 점수 조언보다 이것을 먼저, 그 둘 대신 싣습니다.
+        mine, n, base = early
+        tips.append(f"{PHASES[0][2]}분 전에 끝나는 판부터 줄이세요. 탈락한 {n}판 중 {mine}판({mine / n:.0%})이 "
+                    f"{PHASES[0][2]}분 전이에요(같은 점수대 평균 {base:.0%}). 자동 부활이 끝나는 8분 무렵에는 "
+                    "팀이 모였을 때만 싸우세요")
+    if s is not None and not early:
         surv_gap, kill_gap = s.surv - s.base_surv, s.kill - s.base_kill
         gain = _rank_up_gain(s)
         # 생존 쪽이 더 아쉬운지: 생존 점수는 처치 점수보다 단위가 작아(평균 14 대 48) 3배로 견줍니다
@@ -750,8 +770,15 @@ def _header(report: PlayerReport, matches: list[MatchRecord], mode: str, s: Stru
     return lines
 
 
-def diagnose(db: Database, report: PlayerReport, mode: str = "랭크") -> Diagnosis | None:
-    """분석 글. 비교 기준이나 중요도 자료가 아직 부족하면 None(부르는 쪽이 예전 분석으로 대신)."""
+def _character_code(gd: GameData, name: str | None) -> int | None:
+    q = re.sub(r"\s+", "", name or "")
+    return next((c for c, n in gd.character_names.items() if q and re.sub(r"\s+", "", n) == q), None)
+
+
+def diagnose(db: Database, report: PlayerReport, mode: str = "랭크",
+             character: str | None = None) -> Diagnosis | None:
+    """분석 글. 비교 기준이나 중요도 자료가 아직 부족하면 None(부르는 쪽이 예전 분석으로 대신).
+    character를 주면 빌드 점검을 가장 많이 한 실험체 대신 그 실험체로 합니다('OO 피오라 빌드 괜찮아')."""
     matches = [m for m in report.matches if m.raw and m.play_seconds >= MIN_SECONDS]
     if len(matches) < MIN_GAMES:
         return None
@@ -774,7 +801,12 @@ def diagnose(db: Database, report: PlayerReport, mode: str = "랭크") -> Diagno
     s = structure(grid, matches) if mode == "랭크" else None
     style = play_style(s, grid, matches, findings) if s is not None else None
     fits = character_fits(db, gd, matches, patch, rp)
-    main_char, build_detail, build_changes = build_review(db, gd, matches, patch, rp)
+    want = _character_code(gd, character)
+    main_char, build_detail, build_changes = build_review(db, gd, matches, patch, rp, want)
+    if want and not main_char:
+        played = sum(1 for m in matches if m.character_code == want)
+        build_detail = [f"[실험체 빌드: {gd.character_name(want)}] 최근 {n}판 가운데 {played}판뿐이라(3판 미만이거나"
+                        " 같은 점수대 비교 자료 없음) 빌드를 점검하지 않았습니다."]
     deaths = death_stats(db, gd, matches)
     phases = _phases(grid, matches)
     scope = f"RP {max(0, rp - 1000):,}~{rp + 1000:,}" if rp is not None else "모든"
@@ -796,7 +828,7 @@ def diagnose(db: Database, report: PlayerReport, mode: str = "랭크") -> Diagno
                    f"(높음 {SCORE_HIGH}점 이상 · 보통 {SCORE_MID}점 이상)")
         out.append(LEGEND)
     out += ["", "**🎯 RP 올리려면**" if s is not None else "**🎯 먼저 해 볼 것**"]
-    out += [f"- {t}" for t in _tips(s, weak, strong, fits)]
+    out += [f"- {t}" for t in _tips(s, weak, strong, fits, phases)]
     out.append("")
     brief = character_brief(fits)
     if brief:
